@@ -1,69 +1,81 @@
 import {
-  BUBBLE, HOOP, HOOPS, MAGNET, PHYSICS, PRESSURE, PRICE, PRODUCTION, RAINBOW, REWARD, TANK_PER_LEVEL, TIERS,
-  UPGRADES, WAVE, type HoopDefinition, type HoopType, type UpgradeId,
+  BUBBLE, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, REWARD, TANK_PER_LEVEL, TIERS,
+  UNLOCKS, WAVE, type HoopType, type Special, type Unlock,
 } from "../config/balance";
 import { Rng } from "./rng";
-import type {
-  Arena, Bubble, CascadeEvent, CascadeResult, Fx, Hoop, Nozzle, Phase, SaveData, Special, Stats,
-} from "./types";
+import type { Arena, Bubble, CascadeEvent, CascadeResult, Cause, Fx, Gadget, Nozzle, SaveData, Stats } from "./types";
 
 export const MILESTONES = [5, 10, 20, 35, 50, 75, 100];
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const HOOP_SPECIAL: Partial<Record<HoopType, Special>> = {
+  star: "bonus", gilding: "gold", fuse: "bomb", spark: "lightning", heart: "heart", twin: "twin", clock: "clock",
+  magnet: "magnet", ghost: "ghost",
+};
 
 /**
- * The whole game without a screen: state machine, physics, production,
- * cascades, hoops and the shop.  The renderer and the audio read `bubbles`,
- * `hoops` and drain `fx`; nothing in here touches the DOM.
+ * The whole game without a screen.  Bubbles are blown in on the left and a
+ * breeze carries them to the spike wall on the right, where they always pop.
+ * The longer a bubble lives the more it pays, so the player routes them the
+ * long way with gadgets, and pops chosen ones early with a few pins.
+ * The renderer and the audio read `bubbles`, `gadgets` and drain `fx`.
  */
 export class Game {
-  phase: Phase = "AIMING";
   bubbles: Bubble[] = [];
-  hoops: Hoop[] = [];
+  gadgets: Gadget[] = [];
   wallet = 0;
   tier = 0;
-  levels: Record<UpgradeId, number> = {
-    shockwave: 0, lightning: 0, bombs: 0, bonus: 0, precision: 0, echo: 0, magnetism: 0, tank: 0,
-  };
+  /** Level of every unlock bought, by id. */
+  unlocks: Record<string, number> = {};
   pressure = PRESSURE.default;
   heat = 0;
   frenzyArmed = false;
-  stats: Stats = { lifetimePops: 0, lifetimePoints: 0, bestChain: 0 };
-  arena: Arena = { x: 0, y: 0, w: 1300, h: 680 };
-  nozzles: Nozzle[] = [{ x: 0, y: 340, dx: 1, dy: 0 }];
+  pins: number = FLOW.pins;
+  stats: Stats = { lifetimePops: 0, lifetimePoints: 0, bestChain: 0, bestBubble: 0 };
+  arena: Arena = { x: 0, y: 0, w: 1300, h: 640 };
+  nozzles: Nozzle[] = [{ x: 0, y: 320, dx: 0.8, dy: -0.6 }];
   time = 0;
   fx: Fx[] = [];
-  /** The cascade being resolved, or the last one. */
-  cascade = { id: 0, chain: 0, points: 0, multiplier: 1, frenzy: false };
+  producing = false;
+  /** The chain of pops going on now, or the last one. */
+  combo = { chain: 0, points: 0, multiplier: 1, frenzy: false, timer: 0 };
 
   private rng: Rng;
   private queue: CascadeEvent[] = [];
   private seq = 0;
   private nextId = 1;
-  private nextHoopId = 0;
+  private nextGadgetId = 0;
   private acc = 0;
   private toEmit = 0;
   private emitTimer = 0;
   private emitInterval = 0;
   private emitRadius = 0;
   private emitNozzle = 0;
-  private settle = 0;
   private runs: Array<{ colour: number; left: number; speed: number; side: number }> = [];
+  private born: Bubble[] = [];
 
   constructor(seed = 1) {
     this.rng = new Rng(seed);
   }
 
+  level(id: string): number {
+    return this.unlocks[id] ?? 0;
+  }
+
   // ------------------------------------------------------------ machine
 
   capacity(): number {
-    return Math.round(TIERS[this.tier].capacity * (1 + this.levels.tank * TANK_PER_LEVEL));
+    return Math.round(TIERS[this.tier].capacity * (1 + this.level("tank") * TANK_PER_LEVEL));
   }
 
   liveCount(): number {
     let n = 0;
     for (const b of this.bubbles) if (b.life !== "popped") n++;
     return n;
+  }
+
+  maxPins(): number {
+    return FLOW.pins + this.level("pins");
   }
 
   /** Radius of a freshly blown bubble at this pressure. */
@@ -91,74 +103,76 @@ export class Game {
     this.arena = arena;
     this.nozzles = nozzles;
     for (const b of this.bubbles) {
-      b.x = clamp(b.x, arena.x + b.r, arena.x + arena.w - b.r);
+      b.x = clamp(b.x, arena.x + b.r, arena.x + arena.w - b.r - 1);
       b.y = clamp(b.y, arena.y + b.r, arena.y + arena.h - b.r);
-      b.prevY = b.y;
+      b.prevX = b.x;
     }
   }
 
-  /** Blow a batch.  Only while aiming; never past capacity. */
+  /** Blow a batch.  Never while one is leaving the nozzles, never past capacity. */
   blow(): boolean {
-    if (this.phase !== "AIMING") return false;
+    if (this.producing) return false;
     const plan = this.batchPlan();
     if (plan.count <= 0) return false;
-    this.phase = "PRODUCING";
+    this.producing = true;
     this.toEmit = plan.count;
     this.emitRadius = plan.radius;
     this.emitInterval = Math.min(PRODUCTION.perBubble, PRODUCTION.maxSeconds / plan.count);
-    this.emitTimer = 0.25;
-    this.settle = 0.5;
-    for (const h of this.hoops) h.charges = this.hoopCharges(h);
+    this.emitTimer = 0.2;
+    for (const g of this.gadgets) g.charges = this.hoopCharges(g);
     return true;
   }
 
-  private rollBubble(r: number): Bubble {
-    const rng = this.rng;
-    let colour = rng.int(5);
-    let special: Special = "normal";
-    if (rng.next() < BUBBLE.rainbowChance) colour = RAINBOW;
-    const roll = rng.next();
-    let edge = BUBBLE.goldChance;
-    if (roll < edge) special = "gold";
-    else if (roll < (edge += BUBBLE.lightningChancePerLevel * this.levels.lightning)) special = "lightning";
-    else if (roll < (edge += BUBBLE.bombChancePerLevel * this.levels.bombs)) special = "bomb";
-    else if (roll < (edge += BUBBLE.bonusChancePerLevel * this.levels.bonus)) special = "bonus";
+  /** A fresh bubble with nothing rolled. */
+  make(r: number, colour: number, special: Special = "normal"): Bubble {
     return {
-      id: this.nextId++, x: 0, y: 0, vx: 0, vy: 0, r, colour, special, life: "live",
-      phase: rng.range(0, Math.PI * 2), emerge: 1, hoopMask: 0, prevY: 0,
+      id: this.nextId++, x: 0, y: 0, vx: 0, vy: 0, r, colour, special, life: "live", phase: this.rng.range(0, Math.PI * 2),
+      emerge: 1, age: 0, hoopMask: 0, prevX: 0, portals: 0, spin: 0, bounceWait: 0, wrapped: false,
     };
   }
 
-  /**
-   * Put bubbles straight into the arena: the first six, and after a reload.
-   * They land in small groups of one colour, so there is a chain to find.
-   */
-  seed(count: number, plain = false): void {
+  private rollBubble(r: number, colour: number): Bubble {
+    const lucky = 1 + FLOW.luckyPerLevel * this.level("lucky");
+    let special: Special = "normal";
+    if (this.level("type-rainbow") && this.rng.next() < POWER.rainbowChance * lucky) colour = RAINBOW;
+    const roll = this.rng.next();
+    let edge = 0;
+    for (const [name, chance] of Object.entries(POWER.chance) as Array<[Exclude<Special, "normal">, number]>) {
+      if (!this.level(`type-${name}`)) continue;
+      edge += chance * lucky;
+      if (roll < edge) {
+        special = name;
+        break;
+      }
+    }
+    return this.make(r, colour, special);
+  }
+
+  /** Put plain bubbles straight into the left of the arena, in groups of one colour. */
+  seed(count: number): void {
     const a = this.arena;
     const r = this.bubbleRadius();
     let gx = 0;
     let gy = 0;
-    let colour = 0;
+    let colour = this.rng.int(5);
     let left = 0;
     for (let i = 0; i < count && this.liveCount() < this.capacity(); i++) {
-      const b = this.rollBubble(r);
-      if (plain) b.special = "normal";
       if (left <= 0) {
-        left = plain ? 3 : PRODUCTION.runMin + this.rng.int(PRODUCTION.runMax - PRODUCTION.runMin + 1);
-        colour = plain ? (colour + 1 + this.rng.int(2)) % 5 : this.rng.int(5);
-        gx = this.rng.range(a.x + a.w * 0.15, a.x + a.w * 0.85);
+        left = 3;
+        colour = (colour + 1 + this.rng.int(2)) % 5;
+        gx = this.rng.range(a.x + a.w * 0.12, a.x + a.w * 0.4);
         gy = this.rng.range(a.y + a.h * 0.2, a.y + a.h * 0.8);
       }
       left--;
-      if (plain || b.colour !== RAINBOW) b.colour = colour;
+      const b = this.make(r, colour);
       for (let tries = 0; tries < 40; tries++) {
         const ang = this.rng.range(0, Math.PI * 2);
         const d = r * this.rng.range(1.2, 2.4 + tries * 0.1);
-        b.x = clamp(gx + Math.cos(ang) * d, a.x + r, a.x + a.w - r);
+        b.x = clamp(gx + Math.cos(ang) * d, a.x + r, a.x + a.w - r * 2);
         b.y = clamp(gy + Math.sin(ang) * d, a.y + r, a.y + a.h - r);
         if (!this.bubbles.some((o) => Math.hypot(o.x - b.x, o.y - b.y) < o.r + b.r)) break;
       }
-      b.prevY = b.y;
+      b.prevX = b.x;
       this.bubbles.push(b);
     }
   }
@@ -172,12 +186,11 @@ export class Game {
     if (!run || run.left <= 0) {
       run = this.runs[idx] = {
         colour: this.rng.int(5), left: PRODUCTION.runMin + this.rng.int(PRODUCTION.runMax - PRODUCTION.runMin + 1),
-        speed: this.rng.range(0.45, 1.9), side: this.rng.range(-0.55, 0.55),
+        speed: this.rng.range(0.5, 1.9), side: this.rng.range(-0.6, 0.6),
       };
     }
     run.left--;
-    const b = this.rollBubble(this.emitRadius);
-    if (b.colour !== RAINBOW) b.colour = run.colour;
+    const b = this.rollBubble(this.emitRadius, run.colour);
     const speed = PRODUCTION.launchSpeed * run.speed * this.rng.range(0.8, 1.2);
     const side = run.side + this.rng.range(-0.18, 0.18);
     b.x = n.x + n.dx * b.r * 0.3;
@@ -185,7 +198,7 @@ export class Game {
     b.vx = (n.dx - n.dy * side) * speed;
     b.vy = (n.dy + n.dx * side) * speed;
     b.emerge = 0;
-    b.prevY = b.y;
+    b.prevX = b.x;
     this.bubbles.push(b);
     this.fx.push({ kind: "spawn", nozzle: idx, x: b.x, y: b.y, r: b.r });
   }
@@ -203,22 +216,33 @@ export class Game {
 
   tick(h: number): void {
     this.time += h;
-    if (this.phase === "PRODUCING") {
+    this.pins = Math.min(this.maxPins(), this.pins + h / FLOW.pinSeconds);
+    if (this.producing) {
       this.emitTimer -= h;
       while (this.toEmit > 0 && this.emitTimer <= 0) {
         this.emitOne();
         this.toEmit--;
         this.emitTimer += this.emitInterval;
       }
-      if (this.toEmit === 0 && (this.settle -= h) <= 0) this.phase = "AIMING";
+      if (this.toEmit === 0) this.producing = false;
     }
     this.physics(h);
-    this.crossHoops();
-    if (this.phase === "RESOLVING") {
-      while (this.queue.length && this.queue[0].t <= this.time) this.run(this.queue.shift()!);
-      if (this.queue.length === 0) this.endCascade();
-    }
+    this.touchGadgets(h);
+    this.edges();
+    while (this.queue.length && this.queue[0].t <= this.time) this.run(this.queue.shift()!);
+    if (this.combo.timer > 0 && (this.combo.timer -= h) <= 0 && this.queue.length === 0) this.endCombo();
+    else if (this.combo.timer <= 0 && this.combo.chain > 0 && this.queue.length > 0) this.combo.timer = 0.01;
     if (this.bubbles.some((b) => b.life === "popped")) this.bubbles = this.bubbles.filter((b) => b.life !== "popped");
+    if (this.born.length) {
+      this.bubbles.push(...this.born);
+      this.born = [];
+    }
+  }
+
+  /** The breeze's pull on a bubble of this age, as an acceleration. */
+  wind(age: number): number {
+    const slow = 1 - FLOW.breezePerLevel * this.level("breeze");
+    return ((PHYSICS.drag * this.arena.w) / FLOW.crossSeconds) * slow * (1 + age * FLOW.windPerAge);
   }
 
   private physics(h: number): void {
@@ -226,25 +250,28 @@ export class Game {
     const bs = this.bubbles;
     const n = bs.length;
     let maxR = 1;
-    for (const b of bs) if (b.r > maxR) maxR = b.r;
-    const magnet = this.levels.magnetism;
-    const cell = Math.max(maxR * 2, magnet ? MAGNET.range : 0, 24);
-    const cols = Math.max(1, Math.ceil(a.w / cell));
+    let pull = false;
+    for (const b of bs) {
+      if (b.r > maxR) maxR = b.r;
+      if (b.special === "magnet") pull = true;
+    }
+    const magnet = this.level("magnetism");
+    const cell = Math.max(maxR * 2, magnet ? MAGNET.range : 0, pull ? POWER.magnetRange : 0, 24);
+    const cols = Math.max(1, Math.ceil(a.w / cell)) + 2;
     const grid = new Map<number, number[]>();
+    const keyOf = (b: Bubble) => Math.floor((b.x - a.x) / cell) + 1 + cols * (Math.floor((b.y - a.y) / cell) + 1);
     for (let i = 0; i < n; i++) {
-      const b = bs[i];
-      const key = Math.floor((b.x - a.x) / cell) + cols * Math.floor((b.y - a.y) / cell);
+      const key = keyOf(bs[i]);
       const list = grid.get(key);
       if (list) list.push(i);
       else grid.set(key, [i]);
     }
     for (let i = 0; i < n; i++) {
       const b = bs[i];
-      const cx = Math.floor((b.x - a.x) / cell);
-      const cy = Math.floor((b.y - a.y) / cell);
-      for (let gy = cy - 1; gy <= cy + 1; gy++) {
-        for (let gx = cx - 1; gx <= cx + 1; gx++) {
-          const list = grid.get(gx + cols * gy);
+      const key = keyOf(b);
+      for (let gy = -1; gy <= 1; gy++) {
+        for (let gx = -1; gx <= 1; gx++) {
+          const list = grid.get(key + gx + cols * gy);
           if (!list) continue;
           for (const j of list) {
             if (j <= i) continue;
@@ -252,192 +279,332 @@ export class Game {
             const dx = o.x - b.x;
             const dy = o.y - b.y;
             const d = Math.hypot(dx, dy) || 0.001;
+            const ux = dx / d;
+            const uy = dy / d;
             const min = b.r * Math.max(0.3, b.emerge) + o.r * Math.max(0.3, o.emerge);
             if (d < min) {
               // soft, elastic separation
-              const f = ((min - d) / min) * PHYSICS.push * 60 * h;
-              const ux = dx / d;
-              const uy = dy / d;
-              b.vx -= ux * f * 4;
-              b.vy -= uy * f * 4;
-              o.vx += ux * f * 4;
-              o.vy += uy * f * 4;
+              const f = ((min - d) / min) * PHYSICS.push * 60 * h * 4;
+              b.vx -= ux * f;
+              b.vy -= uy * f;
+              o.vx += ux * f;
+              o.vy += uy * f;
               const fix = (min - d) * 0.3;
               b.x -= ux * fix;
               b.y -= uy * fix;
               o.x += ux * fix;
               o.y += uy * fix;
-            } else if (magnet && b.colour === o.colour && d < MAGNET.range) {
-              const f = MAGNET.force * magnet * h * (1 - d / MAGNET.range);
-              b.vx += (dx / d) * f;
-              b.vy += (dy / d) * f;
-              o.vx -= (dx / d) * f;
-              o.vy -= (dy / d) * f;
+            } else if (b.colour === o.colour) {
+              if (magnet && d < MAGNET.range) {
+                const f = MAGNET.force * magnet * h * (1 - d / MAGNET.range);
+                b.vx += ux * f;
+                b.vy += uy * f;
+                o.vx -= ux * f;
+                o.vy -= uy * f;
+              }
+              // a magnet bubble drags its own colour towards it, and is not dragged back
+              if (d < POWER.magnetRange) {
+                const f = POWER.magnetForce * h * (1 - d / POWER.magnetRange);
+                if (b.special === "magnet") { o.vx -= ux * f; o.vy -= uy * f; }
+                if (o.special === "magnet") { b.vx += ux * f; b.vy += uy * f; }
+              }
             }
           }
         }
       }
     }
+    // forces from the gadgets
+    for (const g of this.gadgets) {
+      if (g.stowed) continue;
+      const gx = a.x + g.fx * a.w;
+      const gy = a.y + g.fy * a.h;
+      if (g.kind === "fan") {
+        const cx = Math.cos(g.angle);
+        const cy = Math.sin(g.angle);
+        for (const b of bs) {
+          const dx = b.x - gx;
+          const dy = b.y - gy;
+          const d = Math.hypot(dx, dy);
+          if (d > GADGET.fanRange || d < 1) continue;
+          const along = (dx * cx + dy * cy) / d;
+          if (along < 0.45) continue; // only in the cone in front of it
+          const f = GADGET.fanForce * (1 - d / GADGET.fanRange) * along * h;
+          b.vx += cx * f;
+          b.vy += cy * f;
+        }
+      } else if (g.kind === "vortex") {
+        for (const b of bs) {
+          if (b.spin >= GADGET.vortexBudget) continue;
+          const dx = b.x - gx;
+          const dy = b.y - gy;
+          const d = Math.hypot(dx, dy);
+          if (d > GADGET.vortexRadius || d < 1) continue;
+          b.spin += h;
+          const k = 1 - d / GADGET.vortexRadius;
+          // round and round, pulled in a little, and sheltered from the breeze
+          b.vx += ((-dy / d) * GADGET.vortexSpin * k - (dx / d) * GADGET.vortexPull - this.wind(b.age) * 0.9) * h;
+          b.vy += ((dx / d) * GADGET.vortexSpin * k - (dy / d) * GADGET.vortexPull) * h;
+        }
+      }
+    }
     const drag = Math.exp(-PHYSICS.drag * h);
     for (const b of bs) {
-      b.prevY = b.y;
+      b.prevX = b.x;
       if (b.emerge < 1) b.emerge = Math.min(1, b.emerge + h * 3.2);
-      // a slow wander so the arena keeps breathing without becoming untargetable
+      if (b.bounceWait > 0) b.bounceWait -= h;
+      let rate = b.special === "clock" ? POWER.clockRate : 1;
+      let slow = 1;
+      for (const g of this.gadgets) {
+        if (g.stowed || (g.kind !== "lamp" && g.kind !== "freezer")) continue;
+        const d = Math.hypot(b.x - (a.x + g.fx * a.w), b.y - (a.y + g.fy * a.h));
+        if (g.kind === "lamp" && d < GADGET.lampRadius) rate += GADGET.lampRate;
+        if (g.kind === "freezer" && d < GADGET.freezerRadius) slow = Math.exp(-GADGET.freezerDrag * h);
+      }
+      b.age += h * rate;
+      // a slow wander so the stream breathes, and the breeze towards the spikes
       const w = this.time * 0.45 + b.phase;
-      b.vx += Math.cos(w * 1.3 + b.phase * 3) * PHYSICS.wander * h;
+      b.vx += (Math.cos(w * 1.3 + b.phase * 3) * PHYSICS.wander + this.wind(b.age)) * h;
       b.vy += Math.sin(w) * PHYSICS.wander * h;
-      b.vx *= drag;
-      b.vy *= drag;
+      b.vx *= drag * slow;
+      b.vy *= drag * slow;
       b.x += b.vx * h;
       b.y += b.vy * h;
+    }
+  }
+
+  /** The arena's edges: three that bounce, and the spike wall that always pops. */
+  private edges(): void {
+    const a = this.arena;
+    for (const b of this.bubbles) {
+      if (b.life === "popped") continue;
       const left = a.x + b.r;
-      const right = a.x + a.w - b.r;
       const top = a.y + b.r;
       const bottom = a.y + a.h - b.r;
-      if (b.emerge < 1) {
-        // a bubble still leaving its nozzle may start outside the arena: it is pulled in, not teleported
-        if (b.x < left) b.vx += (left - b.x) * PHYSICS.wallPush * h;
-        if (b.x > right) b.vx -= (b.x - right) * PHYSICS.wallPush * h;
-        if (b.y < top) b.vy += (top - b.y) * PHYSICS.wallPush * h;
-        if (b.y > bottom) b.vy -= (b.y - bottom) * PHYSICS.wallPush * h;
-      } else {
+      if (b.emerge >= 1) {
         if (b.x < left) { b.x += (left - b.x) * 0.3; b.vx = Math.abs(b.vx) * 0.5; }
-        if (b.x > right) { b.x += (right - b.x) * 0.3; b.vx = -Math.abs(b.vx) * 0.5; }
         if (b.y < top) { b.y += (top - b.y) * 0.3; b.vy = Math.abs(b.vy) * 0.5; }
         if (b.y > bottom) { b.y += (bottom - b.y) * 0.3; b.vy = -Math.abs(b.vy) * 0.5; }
+      }
+      if (b.x + b.r >= a.x + a.w) {
+        if (b.special === "ghost" && !b.wrapped) {
+          // a ghost goes through the wall once and comes round again
+          b.wrapped = true;
+          b.x = a.x + b.r + 2;
+          b.prevX = b.x;
+          b.hoopMask = 0;
+          this.fx.push({ kind: "gadget", gadget: -1, x: a.x + a.w, y: b.y, what: "portal" });
+        } else {
+          this.pop(b, "wall");
+        }
+      } else if (b.age >= FLOW.maxLife) {
+        this.pop(b, "age");
       }
     }
   }
 
-  // ------------------------------------------------------------ hoops
+  // ------------------------------------------------------------ gadgets
 
-  hoopDef(type: HoopType): HoopDefinition {
-    return HOOPS.find((d) => d.type === type)!;
+  gadgetPos(g: Gadget, exit = false): { x: number; y: number } {
+    return { x: this.arena.x + (exit ? g.fx2 : g.fx) * this.arena.w, y: this.arena.y + (exit ? g.fy2 : g.fy) * this.arena.h };
   }
 
-  hoopCharges(h: Hoop): number {
-    const d = this.hoopDef(h.type);
-    return d.charges + d.chargesPerLevel * (h.level - 1);
+  hoopCharges(g: Gadget): number {
+    const u = UNLOCKS.find((o) => o.id === g.unlock);
+    if (!u || g.kind !== "hoop") return 0;
+    return (u.charges ?? 0) + (u.chargesPerLevel ?? 0) * (this.level(u.id) - 1);
   }
 
-  hoopPos(h: Hoop): { x: number; y: number } {
-    return { x: this.arena.x + h.fx * this.arena.w, y: this.arena.y + h.fy * this.arena.h };
+  slots(): number {
+    return TIERS[this.tier].slots;
   }
 
-  hoopSlots(): number {
-    return HOOP.slots[this.tier];
+  placed(): number {
+    return this.gadgets.filter((g) => !g.stowed).length;
   }
 
-  private crossHoops(): void {
-    for (const h of this.hoops) {
-      if (h.charges <= 0) continue;
-      const { x, y } = this.hoopPos(h);
-      const bit = 1 << h.id;
-      for (const b of this.bubbles) {
-        if (b.life !== "live" || b.hoopMask & bit) continue;
-        if ((b.prevY - y) * (b.y - y) > 0) continue; // did not cross the hoop's line this step
-        if (Math.abs(b.x - x) > HOOP.radius) continue;
-        b.hoopMask |= bit;
-        if (!this.applyHoop(h, b)) continue;
-        h.charges--;
-        this.fx.push({ kind: "hoop", hoop: h.id, x: b.x, y, type: h.type });
-        if (h.charges <= 0) break;
+  private touchGadgets(h: number): void {
+    void h;
+    for (const g of this.gadgets) {
+      if (g.stowed) continue;
+      const { x, y } = this.gadgetPos(g);
+      switch (g.kind) {
+        case "hoop": {
+          if (g.charges <= 0) break;
+          const bit = 1 << g.id;
+          for (const b of this.bubbles) {
+            if (b.life !== "live" || b.hoopMask & bit) continue;
+            if ((b.prevX - x) * (b.x - x) > 0) continue; // did not cross the hoop's line this step
+            if (Math.abs(b.y - y) > GADGET.hoopRadius) continue;
+            b.hoopMask |= bit;
+            if (!this.applyHoop(g, b)) continue;
+            g.charges--;
+            this.fx.push({ kind: "gadget", gadget: g.id, x, y: b.y, what: "hoop" });
+            if (g.charges <= 0) break;
+          }
+          break;
+        }
+        case "bumper":
+          for (const b of this.bubbles) {
+            if (b.life === "popped") continue;
+            const dx = b.x - x;
+            const dy = b.y - y;
+            const d = Math.hypot(dx, dy) || 0.001;
+            const min = GADGET.bumperRadius + b.r;
+            if (d >= min) continue;
+            const nx = dx / d;
+            const ny = dy / d;
+            b.x = x + nx * min;
+            b.y = y + ny * min;
+            const into = b.vx * nx + b.vy * ny;
+            if (into < 0) {
+              b.vx -= 2 * into * nx;
+              b.vy -= 2 * into * ny;
+            }
+            b.vx += nx * GADGET.bumperKick;
+            b.vy += ny * GADGET.bumperKick;
+            if (b.bounceWait <= 0) {
+              b.bounceWait = 0.35;
+              b.age += GADGET.bumperRipen;
+              this.fx.push({ kind: "gadget", gadget: g.id, x: x + nx * GADGET.bumperRadius, y: y + ny * GADGET.bumperRadius, what: "bumper" });
+            }
+          }
+          break;
+        case "wall": {
+          const hx = (Math.cos(g.angle) * GADGET.wallLength) / 2;
+          const hy = (Math.sin(g.angle) * GADGET.wallLength) / 2;
+          for (const b of this.bubbles) {
+            if (b.life === "popped") continue;
+            // nearest point of the plank to the bubble
+            const t = clamp(((b.x - x) * hx + (b.y - y) * hy) / (hx * hx + hy * hy), -1, 1);
+            const dx = b.x - (x + hx * t);
+            const dy = b.y - (y + hy * t);
+            const d = Math.hypot(dx, dy) || 0.001;
+            const min = b.r + 7;
+            if (d >= min) continue;
+            const nx = dx / d;
+            const ny = dy / d;
+            b.x += nx * (min - d);
+            b.y += ny * (min - d);
+            const into = b.vx * nx + b.vy * ny;
+            if (into < 0) {
+              b.vx -= 1.5 * into * nx;
+              b.vy -= 1.5 * into * ny;
+            }
+          }
+          break;
+        }
+        case "cactus":
+          for (const b of this.bubbles) {
+            if (b.life !== "live") continue;
+            if (Math.hypot(b.x - x, b.y - y) < GADGET.cactusRadius + b.r) this.pop(b, "cactus");
+          }
+          break;
+        case "portal": {
+          const out = this.gadgetPos(g, true);
+          for (const b of this.bubbles) {
+            if (b.life === "popped" || b.portals >= GADGET.portalUses) continue;
+            if (Math.hypot(b.x - x, b.y - y) > GADGET.portalRadius) continue;
+            b.portals++;
+            b.x = out.x;
+            b.y = out.y;
+            b.prevX = b.x;
+            b.hoopMask = 0;
+            this.fx.push({ kind: "gadget", gadget: g.id, x: out.x, y: out.y, what: "portal" });
+          }
+          break;
+        }
+        default:
+          break;
       }
     }
   }
 
   /** True when the hoop changed the bubble (and so spends a charge). */
-  private applyHoop(h: Hoop, b: Bubble): boolean {
-    switch (h.type) {
+  private applyHoop(g: Gadget, b: Bubble): boolean {
+    switch (g.hoop) {
       case "paint":
-        if (b.colour === h.colour || b.colour === RAINBOW) return false;
-        b.colour = h.colour;
+        if (b.colour === g.colour || b.colour === RAINBOW) return false;
+        b.colour = g.colour;
         return true;
       case "pump":
-        b.r *= HOOP.pumpGrowth;
-        return true;
-      case "gilding":
-        if (b.special !== "normal") return false;
-        b.special = "gold";
-        return true;
-      case "fuse":
-        if (b.special !== "normal") return false;
-        b.special = "bomb";
-        return true;
-      case "spark":
-        if (b.special !== "normal") return false;
-        b.special = "lightning";
+        b.r *= GADGET.pumpGrowth;
         return true;
       case "rainbow":
         if (b.colour === RAINBOW) return false;
         b.colour = RAINBOW;
         return true;
+      default: {
+        const to = g.hoop && HOOP_SPECIAL[g.hoop];
+        if (!to || b.special !== "normal") return false;
+        b.special = to;
+        return true;
+      }
     }
   }
 
-  hoopCost(type: HoopType): number {
-    return this.hoopDef(type).cost;
-  }
-
-  hoopUpgradeCost(h: Hoop): number {
-    return Math.round(this.hoopDef(h.type).cost * 0.6 * Math.pow(HOOP.upgradeScale, h.level));
-  }
-
-  canShop(): boolean {
-    return this.phase === "AIMING";
-  }
-
-  buyHoop(type: HoopType): boolean {
-    const cost = this.hoopCost(type);
-    if (!this.canShop() || this.wallet < cost || this.hoops.length >= this.hoopSlots()) return false;
-    if (this.hoops.some((h) => h.type === type)) return false;
-    this.wallet -= cost;
-    const n = this.hoops.length;
-    const h: Hoop = {
-      id: this.nextHoopId++, type, fx: 0.3 + 0.2 * (n % 3), fy: 0.72 - 0.12 * (n % 2), level: 1,
-      colour: 4, charges: 0,
-    };
-    h.charges = this.hoopCharges(h);
-    this.hoops.push(h);
-    return true;
-  }
-
-  upgradeHoop(id: number): boolean {
-    const h = this.hoops.find((o) => o.id === id);
-    if (!h || !this.canShop() || h.level >= this.hoopDef(h.type).maxLevel) return false;
-    const cost = this.hoopUpgradeCost(h);
-    if (this.wallet < cost) return false;
-    this.wallet -= cost;
-    h.level++;
-    h.charges = this.hoopCharges(h);
-    return true;
-  }
-
-  moveHoop(id: number, x: number, y: number): boolean {
-    const h = this.hoops.find((o) => o.id === id);
-    if (!h || this.phase !== "AIMING") return false;
+  moveGadget(id: number, x: number, y: number, exit = false): boolean {
+    const g = this.gadgets.find((o) => o.id === id);
+    if (!g || g.stowed) return false;
     const a = this.arena;
-    h.fx = clamp((x - a.x) / a.w, HOOP.radius / a.w, 1 - HOOP.radius / a.w);
-    h.fy = clamp((y - a.y) / a.h, 0.08, 0.94);
+    const fx = clamp((x - a.x) / a.w, 0.04, 0.95);
+    const fy = clamp((y - a.y) / a.h, 0.06, 0.94);
+    if (exit) { g.fx2 = fx; g.fy2 = fy; } else { g.fx = fx; g.fy = fy; }
     return true;
   }
 
-  cycleHoopColour(id: number): boolean {
-    const h = this.hoops.find((o) => o.id === id);
-    if (!h || h.type !== "paint" || this.phase !== "AIMING") return false;
-    h.colour = (h.colour + 1) % 5;
-    return true;
+  /** A tap on a gadget: fans and planks turn an eighth, a paint hoop changes colour. */
+  tapGadget(id: number): boolean {
+    const g = this.gadgets.find((o) => o.id === id);
+    if (!g || g.stowed) return false;
+    if (g.kind === "fan" || g.kind === "wall") {
+      g.angle = (g.angle + Math.PI / 4) % (Math.PI * 2);
+      return true;
+    }
+    if (g.hoop === "paint") {
+      g.colour = (g.colour + 1) % 5;
+      return true;
+    }
+    return false;
   }
 
-  hoopAt(x: number, y: number): Hoop | undefined {
-    for (let i = this.hoops.length - 1; i >= 0; i--) {
-      const p = this.hoopPos(this.hoops[i]);
-      if (Math.abs(x - p.x) < HOOP.radius + 10 && Math.abs(y - p.y) < HOOP.radius * 0.36 + 16) return this.hoops[i];
+  gadgetAt(x: number, y: number): { gadget: Gadget; exit: boolean } | undefined {
+    for (let i = this.gadgets.length - 1; i >= 0; i--) {
+      const g = this.gadgets[i];
+      if (g.stowed) continue;
+      const p = this.gadgetPos(g);
+      if (g.kind === "hoop") {
+        if (Math.abs(x - p.x) < 26 && Math.abs(y - p.y) < GADGET.hoopRadius + 14) return { gadget: g, exit: false };
+      } else if (Math.hypot(x - p.x, y - p.y) < 44) return { gadget: g, exit: false };
+      if (g.kind === "portal") {
+        const q = this.gadgetPos(g, true);
+        if (Math.hypot(x - q.x, y - q.y) < 44) return { gadget: g, exit: true };
+      }
     }
     return undefined;
   }
 
-  // ------------------------------------------------------------ cascades
+  /** Bring a stowed gadget out, or put one away. */
+  toggleStow(id: number): boolean {
+    const g = this.gadgets.find((o) => o.id === id);
+    if (!g) return false;
+    if (g.stowed && this.placed() >= this.slots()) return false;
+    g.stowed = !g.stowed;
+    return true;
+  }
+
+  private addGadget(u: Unlock): void {
+    const n = this.gadgets.length;
+    const g: Gadget = {
+      id: this.nextGadgetId++, unlock: u.id, kind: u.gadget!, hoop: u.hoop,
+      fx: 0.3 + 0.12 * (n % 5), fy: 0.3 + 0.2 * (n % 3), fx2: 0.12, fy2: 0.5,
+      angle: u.gadget === "fan" ? -Math.PI / 2 : u.gadget === "wall" ? Math.PI / 4 : 0,
+      colour: 4, charges: 0, stowed: this.placed() >= this.slots(),
+    };
+    g.charges = this.hoopCharges(g);
+    this.gadgets.push(g);
+  }
+
+  // ------------------------------------------------------------ pops
 
   bubbleAt(x: number, y: number, slack = 8): Bubble | undefined {
     let best: Bubble | undefined;
@@ -455,26 +622,26 @@ export class Game {
 
   /** How far this bubble's wave would reach if popped now. */
   reachOf(b: Pick<Bubble, "r" | "special" | "colour">, frenzy = this.frenzyArmed): number {
-    let reach = b.r + WAVE.baseReach * (1 + WAVE.reachPerShockLevel * this.levels.shockwave);
+    let reach = b.r + WAVE.baseReach * (1 + WAVE.reachPerShockLevel * this.level("shockwave"));
     if (b.special === "bomb") reach *= WAVE.bombReach;
     if (b.colour === RAINBOW) reach *= WAVE.rainbowReach;
     if (frenzy) reach *= REWARD.frenzyReach;
     return reach;
   }
 
-  /** The player pops one bubble; everything after that is the cascade. */
+  /** What a long life is worth: the multiplier for a bubble of this age. */
+  ripeness(age: number): number {
+    const cap = FLOW.ripeCap + FLOW.ripeCapPerLevel * this.level("patience");
+    return Math.min(cap, 1 + FLOW.ripenRate * (1 + FLOW.ripenPerLevel * this.level("ripening")) * age);
+  }
+
+  /** The player pops one bubble with a pin. */
   click(x: number, y: number): boolean {
-    if (this.phase !== "AIMING") return false;
+    if (this.pins < 1) return false;
     const b = this.bubbleAt(x, y);
     if (!b) return false;
-    const frenzy = this.frenzyArmed;
-    if (frenzy) {
-      this.frenzyArmed = false;
-      this.heat = 0;
-    }
-    this.cascade = { id: this.cascade.id + 1, chain: 0, points: 0, multiplier: 1, frenzy };
-    this.phase = "RESOLVING";
-    this.pop(b, true);
+    this.pins -= 1;
+    this.pop(b, "manual");
     return true;
   }
 
@@ -496,24 +663,41 @@ export class Game {
       return;
     }
     const b = this.bubbles.find((o) => o.id === e.id);
-    if (b && b.life === "pending") this.pop(b, false);
+    if (b && b.life === "pending") this.pop(b, e.cause);
   }
 
-  private pop(b: Bubble, manual: boolean): void {
-    const c = this.cascade;
+  private pop(b: Bubble, cause: Cause): void {
+    const c = this.combo;
+    if (c.timer <= 0) {
+      // a new chain; a frenzy that is ready is spent on a chain the player starts
+      const frenzy = cause === "manual" && this.frenzyArmed;
+      if (frenzy) {
+        this.frenzyArmed = false;
+        this.heat = 0;
+      }
+      c.chain = 0;
+      c.points = 0;
+      c.multiplier = 1;
+      c.frenzy = frenzy;
+    }
+    c.timer = FLOW.comboWindow + FLOW.comboWindowPerLevel * this.level("combo");
     b.life = "popped";
     const index = c.chain++;
     const base = b.special === "gold" ? REWARD.gold : b.special === "bonus" ? REWARD.bonus : REWARD.normal;
     const mult = Math.min(REWARD.comboCap, 1 + Math.floor(index / REWARD.comboEvery));
-    let points = base * mult;
-    if (manual) points *= 1 + this.levels.precision;
+    const ripe = this.ripeness(b.age);
+    let points = base * mult * ripe;
+    if (cause === "manual") points *= 1 + this.level("precision");
+    if (cause === "wall") points *= 1 + FLOW.wallBonusPerLevel * this.level("wallbonus");
     if (c.frenzy) points *= REWARD.frenzyMultiplier;
-    points = Math.round(points);
+    points = Math.max(1, Math.round(points));
     c.points += points;
     c.multiplier = Math.max(c.multiplier, mult);
     this.wallet += points;
     this.stats.lifetimePoints += points;
     this.stats.lifetimePops++;
+    this.stats.bestBubble = Math.max(this.stats.bestBubble, points);
+    this.stats.bestChain = Math.max(this.stats.bestChain, c.chain);
     if (!c.frenzy && !this.frenzyArmed) {
       this.heat = Math.min(REWARD.heatFull, this.heat + REWARD.heatPerPop);
       if (this.heat >= REWARD.heatFull) {
@@ -521,16 +705,38 @@ export class Game {
         this.fx.push({ kind: "frenzyReady" });
       }
     }
-    this.fx.push({ kind: "pop", x: b.x, y: b.y, r: b.r, colour: b.colour, special: b.special, chain: c.chain, manual, points });
+    this.fx.push({ kind: "pop", x: b.x, y: b.y, r: b.r, colour: b.colour, special: b.special, chain: c.chain, cause, points, ripe });
     if (MILESTONES.includes(c.chain)) this.fx.push({ kind: "milestone", chain: c.chain });
 
     const reach = this.reachOf(b, c.frenzy);
     this.wave(b.x, b.y, b.colour, reach, false, this.time);
-    const echo = WAVE.echoReach[this.levels.echo];
+    const echo = WAVE.echoReach[this.level("echo")];
     if (echo > 0) {
-      this.schedule({ t: this.time + WAVE.echoDelay, kind: "echo", id: b.id, x: b.x, y: b.y, colour: b.colour, reach: reach * echo });
+      this.schedule({ t: this.time + WAVE.echoDelay, kind: "echo", id: b.id, x: b.x, y: b.y, colour: b.colour, reach: reach * echo, cause: "wave" });
     }
     if (b.special === "lightning") this.arc(b);
+    if (b.special === "heart") {
+      for (const t of this.bubbles) {
+        if (t.life !== "popped" && Math.hypot(t.x - b.x, t.y - b.y) - t.r * WAVE.targetSlack <= reach) t.age += POWER.heartSeconds;
+      }
+    }
+    if (b.special === "twin") {
+      // two plain bubbles: they cannot split again, so this always ends
+      for (const side of [-1, 1]) {
+        const k = this.make(b.r * POWER.twinSize, b.colour);
+        k.x = b.x;
+        k.y = b.y + side * b.r * 0.5;
+        k.prevX = k.x;
+        k.vx = b.vx;
+        k.vy = b.vy + side * 120;
+        k.age = b.age * 0.5;
+        k.emerge = 0.4;
+        k.hoopMask = b.hoopMask;
+        k.portals = b.portals;
+        k.spin = b.spin;
+        this.born.push(k);
+      }
+    }
   }
 
   /**
@@ -546,7 +752,7 @@ export class Game {
       const d = Math.hypot(t.x - x, t.y - y);
       if (d - t.r * WAVE.targetSlack > reach) continue;
       t.life = "pending";
-      this.schedule({ t: now + d / WAVE.speed, kind: "pop", id: t.id, x: 0, y: 0, colour: 0, reach: 0 });
+      this.schedule({ t: now + d / WAVE.speed, kind: "pop", id: t.id, x: 0, y: 0, colour: 0, reach: 0, cause: "wave" });
     }
   }
 
@@ -561,17 +767,16 @@ export class Game {
     near.forEach(({ t }, i) => {
       t.life = "pending";
       const delay = WAVE.lightningDelay * (i + 1);
-      this.schedule({ t: this.time + delay, kind: "pop", id: t.id, x: 0, y: 0, colour: 0, reach: 0 });
+      this.schedule({ t: this.time + delay, kind: "pop", id: t.id, x: 0, y: 0, colour: 0, reach: 0, cause: "bolt" });
       this.fx.push({ kind: "bolt", x1: b.x, y1: b.y, x2: t.x, y2: t.y, delay });
     });
   }
 
-  private endCascade(): void {
-    const c = this.cascade;
-    this.stats.bestChain = Math.max(this.stats.bestChain, c.chain);
+  private endCombo(): void {
+    const c = this.combo;
+    c.timer = 0;
     const result: CascadeResult = { chain: c.chain, points: c.points, multiplier: c.multiplier, frenzy: c.frenzy };
     this.fx.push({ kind: "cascadeEnd", result });
-    this.phase = "AIMING";
   }
 
   pendingEvents(): number {
@@ -580,18 +785,29 @@ export class Game {
 
   // ------------------------------------------------------------ the shop
 
-  upgradeCost(id: UpgradeId): number {
-    const def = UPGRADES.find((u) => u.id === id)!;
-    return Math.round(def.base * PRICE.baseFactor * Math.pow(PRICE.levelScale, this.levels[id]));
+  cost(u: Unlock): number {
+    const scale = u.group === "hoops" ? PRICE.hoopScale : PRICE.levelScale;
+    return Math.round(u.cost * Math.pow(scale, this.level(u.id)));
   }
 
-  buyUpgrade(id: UpgradeId): boolean {
-    const def = UPGRADES.find((u) => u.id === id)!;
-    if (!this.canShop() || this.levels[id] >= def.max) return false;
-    const cost = this.upgradeCost(id);
+  /** Shown in the shop once the machine is big enough. */
+  available(u: Unlock): boolean {
+    return this.tier >= u.tier;
+  }
+
+  buy(id: string): boolean {
+    const u = UNLOCKS.find((o) => o.id === id);
+    if (!u || !this.available(u) || this.level(id) >= u.max) return false;
+    const cost = this.cost(u);
     if (this.wallet < cost) return false;
     this.wallet -= cost;
-    this.levels[id]++;
+    this.unlocks[id] = this.level(id) + 1;
+    if (u.gadget) {
+      const own = this.gadgets.find((g) => g.unlock === id);
+      if (own) own.charges = this.hoopCharges(own);
+      else this.addGadget(u);
+    }
+    if (id === "pins") this.pins = Math.min(this.maxPins(), this.pins + 1);
     return true;
   }
 
@@ -601,43 +817,52 @@ export class Game {
 
   buyTier(): boolean {
     const cost = this.nextTierCost();
-    if (cost === null || !this.canShop() || this.wallet < cost) return false;
+    if (cost === null || this.wallet < cost) return false;
     this.wallet -= cost;
     this.tier++;
     return true;
   }
 
-  // ------------------------------------------------------------ saving
-
-  /** Only a stable state is saved: never mid-cascade or mid-batch. */
-  stable(): boolean {
-    return this.phase === "AIMING";
+  /** How many of the 50 unlockables are owned. */
+  collected(): number {
+    return this.tier + UNLOCKS.filter((u) => this.level(u.id) > 0).length;
   }
 
-  save(extra: Pick<SaveData, "settings" | "tutorial">): SaveData {
+  // ------------------------------------------------------------ saving
+
+  save(extra: Pick<SaveData, "settings" | "tutorialDone">): SaveData {
     return {
-      v: 1, wallet: this.wallet, tier: this.tier, levels: { ...this.levels },
-      hoops: this.hoops.map(({ type, fx, fy, level, colour }) => ({ type, fx, fy, level, colour })),
-      pressure: this.pressure, heat: this.heat, frenzyArmed: this.frenzyArmed, stats: { ...this.stats },
-      liveBubbles: this.liveCount(), ...extra,
+      v: 2, wallet: this.wallet, tier: this.tier, unlocks: { ...this.unlocks },
+      gadgets: this.gadgets.map(({ unlock, fx, fy, fx2, fy2, angle, colour, stowed }) => ({ unlock, fx, fy, fx2, fy2, angle, colour, stowed })),
+      pressure: this.pressure, heat: this.heat, frenzyArmed: this.frenzyArmed, stats: { ...this.stats }, ...extra,
     };
   }
 
-  /** Restore progress.  Bubbles are blown afresh by the caller with `seed`. */
+  /** Restore progress.  The arena starts empty: bubbles are blown afresh. */
   load(d: SaveData): void {
     this.wallet = d.wallet;
     this.tier = clamp(d.tier, 0, TIERS.length - 1);
-    for (const u of UPGRADES) this.levels[u.id] = clamp(d.levels[u.id] ?? 0, 0, u.max);
+    this.unlocks = {};
+    for (const u of UNLOCKS) {
+      const l = clamp(Math.floor(d.unlocks[u.id] ?? 0), 0, u.max);
+      if (l > 0) this.unlocks[u.id] = l;
+    }
     this.pressure = clamp(d.pressure, 0, 1);
     this.heat = clamp(d.heat, 0, REWARD.heatFull);
     this.frenzyArmed = d.frenzyArmed;
     this.stats = { ...d.stats };
-    this.hoops = [];
-    this.nextHoopId = 0;
-    for (const s of d.hoops.slice(0, this.hoopSlots())) {
-      const h: Hoop = { id: this.nextHoopId++, type: s.type, fx: s.fx, fy: s.fy, level: s.level, colour: s.colour, charges: 0 };
-      h.charges = this.hoopCharges(h);
-      this.hoops.push(h);
+    this.pins = this.maxPins();
+    this.gadgets = [];
+    this.nextGadgetId = 0;
+    for (const u of UNLOCKS) {
+      if (!u.gadget || !this.level(u.id)) continue;
+      this.addGadget(u);
+      const g = this.gadgets[this.gadgets.length - 1];
+      const s = d.gadgets.find((o) => o.unlock === u.id);
+      if (s) {
+        Object.assign(g, { fx: s.fx, fy: s.fy, fx2: s.fx2, fy2: s.fy2, angle: s.angle, colour: s.colour });
+        g.stowed = s.stowed || this.placed() > this.slots();
+      }
     }
   }
 }

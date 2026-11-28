@@ -11,15 +11,17 @@ export interface MachineTier {
   capacity: number;
   nozzles: number;
   cost: number;
+  /** Gadgets that can be out in the arena at once. */
+  slots: number;
 }
 
 export const TIERS: MachineTier[] = [
-  { name: "Bubble Wand", capacity: 6, nozzles: 1, cost: 0 },
-  { name: "Bubble Blower", capacity: 18, nozzles: 2, cost: 8 },
-  { name: "Bubble Generator", capacity: 42, nozzles: 3, cost: 140 },
-  { name: "Bubble Factory", capacity: 90, nozzles: 4, cost: 1100 },
-  { name: "Bubble Reactor", capacity: 170, nozzles: 6, cost: 8000 },
-  { name: "Quantum Bubbler", capacity: 300, nozzles: 8, cost: 55000 },
+  { name: "Bubble Wand", capacity: 6, nozzles: 1, cost: 0, slots: 3 },
+  { name: "Bubble Blower", capacity: 14, nozzles: 2, cost: 60, slots: 4 },
+  { name: "Bubble Generator", capacity: 30, nozzles: 3, cost: 2500, slots: 6 },
+  { name: "Bubble Factory", capacity: 60, nozzles: 4, cost: 60000, slots: 8 },
+  { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 500000, slots: 10 },
+  { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 6000000, slots: 12 },
 ];
 
 export const PRESSURE = {
@@ -34,16 +36,34 @@ export const PRESSURE = {
 
 export const BUBBLE = {
   /** Share of the arena a full machine's bubbles cover at pressure 50%. */
-  fillShare: 0.26,
-  minRadius: 13,
-  maxRadius: 50,
-  /** Natural chances per blown bubble. */
-  rainbowChance: 0.012,
-  goldChance: 0.02,
-  /** Per upgrade level. */
-  lightningChancePerLevel: 0.025,
-  bombChancePerLevel: 0.025,
-  bonusChancePerLevel: 0.04,
+  fillShare: 0.2,
+  minRadius: 14,
+  maxRadius: 46,
+};
+
+/** The breeze that carries bubbles to the spike wall, and what a long life is worth. */
+export const FLOW = {
+  /** Seconds a plain bubble takes to cross the arena with nothing in its way. */
+  crossSeconds: 9,
+  /** The breeze pushes a bubble harder for every second it has lived, so no loop lasts for ever. */
+  windPerAge: 1 / 25,
+  /** A bubble this old pops by itself, wherever it is. */
+  maxLife: 70,
+  /** Value added per second lived: at 0.25 a bubble is worth x3.5 after ten seconds. */
+  ripenRate: 0.25,
+  /** The age multiplier stops here before upgrades. */
+  ripeCap: 12,
+  ripeCapPerLevel: 6,
+  ripenPerLevel: 0.2,
+  /** Seconds after a pop in which the next pop continues the chain. */
+  comboWindow: 1.3,
+  comboWindowPerLevel: 0.5,
+  /** Pins: how many pops of your own you can hold, and seconds to regrow one. */
+  pins: 3,
+  pinSeconds: 2.5,
+  breezePerLevel: 0.12,
+  wallBonusPerLevel: 0.5,
+  luckyPerLevel: 0.25,
 };
 
 export const WAVE = {
@@ -74,88 +94,160 @@ export const REWARD = {
   heatFull: 100,
 };
 
-export type UpgradeId =
-  | "shockwave" | "lightning" | "bombs" | "bonus" | "precision" | "echo" | "magnetism" | "tank";
+export type Special = "normal" | "gold" | "bomb" | "lightning" | "bonus" | "heart" | "ghost" | "clock" | "magnet" | "twin";
 
-export interface UpgradeDefinition {
-  id: UpgradeId;
-  tab: "machine" | "effects";
+/** What each power does, in numbers. */
+export const POWER = {
+  /** A heart's pop adds this many seconds of age to every bubble in reach. */
+  heartSeconds: 6,
+  /** A clock bubble ages this many times as fast. */
+  clockRate: 3,
+  /** A magnet bubble pulls its own colour from this far, this hard. */
+  magnetRange: 260,
+  magnetForce: 240,
+  /** A twin leaves two plain bubbles this share of its size. */
+  twinSize: 0.74,
+  /** Chance per blown bubble once the type is unlocked. */
+  chance: { gold: 0.03, bonus: 0.05, bomb: 0.04, lightning: 0.04, heart: 0.04, twin: 0.04, clock: 0.04, magnet: 0.03, ghost: 0.03 } as Record<Exclude<Special, "normal">, number>,
+  rainbowChance: 0.012,
+};
+
+export type HoopType = "paint" | "pump" | "star" | "gilding" | "fuse" | "spark" | "heart" | "twin" | "clock" | "magnet" | "ghost" | "rainbow";
+export type GadgetKind = "fan" | "bumper" | "wall" | "vortex" | "portal" | "lamp" | "freezer" | "cactus" | "hoop";
+
+export const GADGET = {
+  hoopRadius: 60,
+  pumpGrowth: 1.35,
+  fanRange: 270,
+  fanForce: 640,
+  bumperRadius: 34,
+  bumperKick: 190,
+  /** Seconds of age a bounce adds. */
+  bumperRipen: 1,
+  wallLength: 170,
+  vortexRadius: 165,
+  vortexSpin: 520,
+  vortexPull: 190,
+  /** Seconds a bubble can spend in whirlpools in all. */
+  vortexBudget: 9,
+  portalRadius: 38,
+  /** Times one bubble can take a portal. */
+  portalUses: 2,
+  lampRadius: 140,
+  lampRate: 2,
+  freezerRadius: 140,
+  freezerDrag: 5,
+  cactusRadius: 26,
+};
+
+export type UnlockGroup = "types" | "gadgets" | "hoops" | "boosts";
+
+export interface Unlock {
+  id: string;
+  group: UnlockGroup;
   name: string;
-  base: number;
+  cost: number;
+  /** Machine tier (0 is the wand) it appears at. */
+  tier: number;
+  /** Levels it can be bought to. */
   max: number;
-  /** What the next level gives, shown in the shop. */
+  /** What it does; for a levelled one, what the next level gives. */
   describe: (level: number) => string;
+  special?: Exclude<Special, "normal"> | "rainbow";
+  gadget?: GadgetKind;
+  hoop?: HoopType;
+  /** Hoop charges per batch at level 1 and per further level. */
+  charges?: number;
+  chargesPerLevel?: number;
 }
 
-export const PRICE = { baseFactor: 0.7, levelScale: 2.1 };
+/** Prices climb with the machine a thing arrives with: income does too. */
+const TIER_PRICE = [1.5, 4, 14, 35, 90, 200];
+const price = (cost: number, tier: number): number => {
+  const v = cost * TIER_PRICE[tier];
+  const unit = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1);
+  return Math.round(v / unit) * unit;
+};
 
-const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
+const type = (id: string, name: string, cost: number, tier: number, text: string): Unlock =>
+  ({ id: `type-${id}`, group: "types", name, cost: price(cost, tier), tier, max: 1, describe: () => text, special: id as Unlock["special"] });
+const gadget = (id: string, kind: GadgetKind, name: string, cost: number, tier: number, text: string): Unlock =>
+  ({ id, group: "gadgets", name, cost: price(cost, tier), tier, max: 1, describe: () => text, gadget: kind });
+const hoop = (h: HoopType, name: string, cost: number, tier: number, charges: number, per: number, text: string): Unlock =>
+  ({ id: `hoop-${h}`, group: "hoops", name, cost: price(cost, tier), tier, max: 4, describe: () => text, gadget: "hoop", hoop: h, charges, chargesPerLevel: per });
+const boost = (id: string, name: string, cost: number, tier: number, max: number, describe: (l: number) => string): Unlock =>
+  ({ id, group: "boosts", name, cost: price(cost, tier), tier, max, describe });
 
-export const UPGRADES: UpgradeDefinition[] = [
-  { id: "shockwave", tab: "effects", name: "Shockwave", base: 18, max: 8,
-    describe: (l) => `Waves reach ${Math.round(WAVE.reachPerShockLevel * (l + 1) * 100)}% further` },
-  { id: "precision", tab: "effects", name: "Precision", base: 60, max: 5,
-    describe: (l) => `The bubble you pop yourself pays ×${l + 2}` },
-  { id: "lightning", tab: "effects", name: "Lightning", base: 65, max: 6,
-    describe: (l) => `${pct(BUBBLE.lightningChancePerLevel * (l + 1))} of bubbles arc to 3 others, any colour` },
-  { id: "bombs", tab: "effects", name: "Bombs", base: 90, max: 6,
-    describe: (l) => `${pct(BUBBLE.bombChancePerLevel * (l + 1))} of bubbles burst with a far bigger wave` },
-  { id: "bonus", tab: "effects", name: "Bonus bubbles", base: 130, max: 6,
-    describe: (l) => `${pct(BUBBLE.bonusChancePerLevel * (l + 1))} of bubbles pay ×4` },
-  { id: "echo", tab: "effects", name: "Echo", base: 210, max: 3,
-    describe: (l) => `Each pop sends a second, delayed wave at ${Math.round(WAVE.echoReach[l + 1] * 100)}% reach` },
-  { id: "magnetism", tab: "effects", name: "Magnetism", base: 160, max: 3,
-    describe: (l) => `Matching colours drift together (strength ${l + 1})` },
-  { id: "tank", tab: "machine", name: "Tank capacity", base: 40, max: 5,
-    describe: (l) => `Capacity +${(l + 1) * 10}%` },
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+/** The 45 things to unlock besides the five machine tiers: 50 in all. */
+export const UNLOCKS: Unlock[] = [
+  // bubble types: each takes the shape of its power
+  type("gold", "Gem bubble", 40, 0, "Cut like a gem. Pays ×15."),
+  type("bonus", "Star bubble", 60, 0, "Star shaped. Pays ×4."),
+  type("bomb", "Bomb bubble", 140, 1, "A bomb with a fuse. Its wave reaches almost twice as far."),
+  type("lightning", "Bolt bubble", 180, 1, "A lightning bolt. Its pop jumps to three bubbles of any colour."),
+  type("heart", "Heart bubble", 900, 2, "A heart. Its pop ripens every bubble in reach by six seconds."),
+  type("twin", "Twin bubble", 1200, 2, "Two bubbles stuck together. It pops into two plain ones."),
+  type("clock", "Clock bubble", 6000, 3, "An alarm clock. It ripens three times as fast."),
+  type("magnet", "Magnet bubble", 8000, 3, "A horseshoe magnet. It drags its own colour along with it."),
+  type("ghost", "Ghost bubble", 60000, 4, "A ghost. It drifts through the spike wall once and comes round again."),
+  type("rainbow", "Rainbow bubble", 90000, 4, "Striped. Its wave pops every colour."),
+
+  // gadgets: placed in the arena, dragged anywhere, tapped to turn
+  gadget("fan", "fan", "Fan", 12, 0, "Blows bubbles the way it points. Tap it to turn it."),
+  gadget("bumper", "bumper", "Bumper", 45, 0, "Bounces bubbles away. Every bounce ripens the bubble by a second."),
+  gadget("wall", "wall", "Plank", 110, 1, "A plank bubbles slide along. Tap it to turn it."),
+  gadget("fan2", "fan", "Second fan", 260, 1, "Another fan."),
+  gadget("cactus", "cactus", "Cactus", 500, 2, "Pops whatever touches it, to set off a chain where you want one."),
+  gadget("vortex", "vortex", "Whirlpool", 800, 2, "Bubbles circle it for a while before the breeze wins."),
+  gadget("bumper2", "bumper", "Second bumper", 1100, 2, "Another bumper."),
+  gadget("lamp", "lamp", "Sun lamp", 5000, 3, "Bubbles in its light ripen three times as fast."),
+  gadget("wall2", "wall", "Second plank", 7000, 3, "Another plank."),
+  gadget("freezer", "freezer", "Cold patch", 12000, 3, "Bubbles crawl through it, and keep ripening while they do."),
+  gadget("portal", "portal", "Portal", 70000, 4, "In at the blue end, out at the orange. A bubble can take it twice."),
+
+  // hoops: a bubble that flies through is changed, while the hoop has charges
+  hoop("paint", "Paint hoop", 30, 0, 5, 3, "Recolours bubbles. Tap it to change its colour."),
+  hoop("pump", "Pump hoop", 90, 1, 4, 2, "Inflates bubbles: bigger bubble, bigger wave."),
+  hoop("star", "Star hoop", 220, 1, 3, 1, "Turns plain bubbles into stars."),
+  hoop("gilding", "Gem hoop", 700, 2, 2, 1, "Turns plain bubbles into gems."),
+  hoop("fuse", "Fuse hoop", 900, 2, 3, 1, "Turns plain bubbles into bombs."),
+  hoop("spark", "Spark hoop", 1300, 2, 3, 1, "Turns plain bubbles into bolts."),
+  hoop("heart", "Heart hoop", 6000, 3, 2, 1, "Turns plain bubbles into hearts."),
+  hoop("twin", "Twin hoop", 9000, 3, 3, 1, "Turns plain bubbles into twins."),
+  hoop("clock", "Clock hoop", 14000, 3, 2, 1, "Turns plain bubbles into clocks."),
+  hoop("magnet", "Magnet hoop", 60000, 4, 2, 1, "Turns plain bubbles into magnets."),
+  hoop("ghost", "Ghost hoop", 120000, 4, 2, 1, "Turns plain bubbles into ghosts."),
+  hoop("rainbow", "Rainbow hoop", 500000, 5, 1, 1, "Turns a bubble into a rainbow."),
+
+  // boosts: bought in levels
+  boost("shockwave", "Shockwave", 18, 0, 8, (l) => `Waves reach ${pct(WAVE.reachPerShockLevel * (l + 1))} further`),
+  boost("ripening", "Ripening", 40, 0, 5, (l) => `Bubbles gain value ${pct(FLOW.ripenPerLevel * (l + 1))} faster`),
+  boost("precision", "Precision", 60, 0, 5, (l) => `A bubble you pop yourself pays ×${l + 2}`),
+  boost("tank", "Tank capacity", 80, 1, 5, (l) => `Capacity +${(l + 1) * 10}%`),
+  boost("pins", "Extra pin", 150, 1, 3, (l) => `Hold ${FLOW.pins + l + 1} pins`),
+  boost("combo", "Combo keeper", 200, 1, 3, (l) => `A chain waits ${(FLOW.comboWindow + FLOW.comboWindowPerLevel * (l + 1)).toFixed(1)} s for its next pop`),
+  boost("echo", "Echo", 600, 2, 3, (l) => `Each pop sends a second, delayed wave at ${pct(WAVE.echoReach[l + 1])} reach`),
+  boost("magnetism", "Magnetism", 500, 2, 3, (l) => `Matching colours drift together (strength ${l + 1})`),
+  boost("breeze", "Gentle breeze", 800, 2, 3, (l) => `The breeze is ${pct(FLOW.breezePerLevel * (l + 1))} slower, so bubbles live longer`),
+  boost("wallbonus", "Sharp spikes", 1000, 2, 3, (l) => `Bubbles that reach the spike wall pay +${pct(FLOW.wallBonusPerLevel * (l + 1))}`),
+  boost("patience", "Patience", 5000, 3, 5, (l) => `A bubble can ripen to ×${FLOW.ripeCap + FLOW.ripeCapPerLevel * (l + 1)}`),
+  boost("lucky", "Lucky soap", 4000, 3, 5, (l) => `Special bubbles are ${pct(FLOW.luckyPerLevel * (l + 1))} more common`),
 ];
+
+export const UNLOCK_TOTAL = UNLOCKS.length + TIERS.length - 1;
+
+export const PRICE = { levelScale: 2.1, hoopScale: 1.9 };
 
 export const TANK_PER_LEVEL = 0.1;
 export const MAGNET = { range: 230, force: 26 };
 
-export type HoopType = "gilding" | "paint" | "pump" | "fuse" | "spark" | "rainbow";
-
-export interface HoopDefinition {
-  type: HoopType;
-  name: string;
-  cost: number;
-  /** Charges per batch at level 1, and gained per further level. */
-  charges: number;
-  chargesPerLevel: number;
-  maxLevel: number;
-  colour: string;
-  describe: string;
-}
-
-export const HOOPS: HoopDefinition[] = [
-  { type: "paint", name: "Paint hoop", cost: 30, charges: 5, chargesPerLevel: 3, maxLevel: 4, colour: "#ff6a9c",
-    describe: "Recolours bubbles that pass through. Tap the hoop to change its colour." },
-  { type: "pump", name: "Pump hoop", cost: 70, charges: 4, chargesPerLevel: 2, maxLevel: 4, colour: "#5fd98a",
-    describe: "Inflates bubbles that pass through: bigger bubble, bigger wave." },
-  { type: "gilding", name: "Gilding hoop", cost: 150, charges: 2, chargesPerLevel: 1, maxLevel: 4, colour: "#ffd447",
-    describe: "Crowns plain bubbles gold: they pay ×15." },
-  { type: "fuse", name: "Fuse hoop", cost: 220, charges: 3, chargesPerLevel: 1, maxLevel: 4, colour: "#d9503f",
-    describe: "Turns plain bubbles into bombs." },
-  { type: "spark", name: "Spark hoop", cost: 260, charges: 3, chargesPerLevel: 1, maxLevel: 4, colour: "#fff27a",
-    describe: "Turns plain bubbles into lightning bubbles." },
-  { type: "rainbow", name: "Rainbow hoop", cost: 900, charges: 1, chargesPerLevel: 1, maxLevel: 3, colour: "#ffffff",
-    describe: "Turns a bubble into a rainbow wildcard." },
-];
-
-export const HOOP = {
-  /** Half width of the opening, in arena px. */
-  radius: 62,
-  pumpGrowth: 1.35,
-  /** Hoop slots by machine tier (index 0 is the wand). */
-  slots: [1, 2, 2, 3, 3, 4],
-  upgradeScale: 1.9,
-};
-
 export const PRODUCTION = {
   /** Seconds a whole batch takes to leave the nozzles, at most. */
-  maxSeconds: 1.5,
-  perBubble: 0.05,
-  launchSpeed: 520,
+  maxSeconds: 1.6,
+  perBubble: 0.07,
+  launchSpeed: 300,
   /** Bubbles leave a nozzle in runs of one colour, this many long, so a batch has groups to aim at. */
   runMin: 2,
   runMax: 4,
@@ -166,5 +258,4 @@ export const PHYSICS = {
   drag: 1.6,
   wander: 16,
   push: 15,
-  wallPush: 14,
 };

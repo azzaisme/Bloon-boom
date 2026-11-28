@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { HOOP, RAINBOW, TIERS, UPGRADES, WAVE } from "../src/config/balance";
+import { FLOW, GADGET, RAINBOW, TIERS, UNLOCKS, UNLOCK_TOTAL, WAVE, type Special } from "../src/config/balance";
 import { Game } from "../src/game/game";
 import { ShuffleBag, Rng } from "../src/game/rng";
-import type { Bubble, Fx, Special } from "../src/game/types";
+import type { Bubble, Fx } from "../src/game/types";
 import { parseSave, DEFAULT_SETTINGS } from "../src/persistence/save";
 
-let ids = 1000;
-
 function put(g: Game, x: number, y: number, colour: number, special: Special = "normal", r = 20): Bubble {
-  const b: Bubble = { id: ids++, x, y, vx: 0, vy: 0, r, colour, special, life: "live", phase: 0, emerge: 1, hoopMask: 0, prevY: y };
+  const b = g.make(r, colour, special);
+  b.x = x;
+  b.y = y;
+  b.prevX = x;
   g.bubbles.push(b);
   return b;
 }
@@ -16,42 +17,86 @@ function put(g: Game, x: number, y: number, colour: number, special: Special = "
 /** A game with an empty arena, so tests place every bubble themselves. */
 function empty(seed = 1): Game {
   const g = new Game(seed);
-  g.setLayout({ x: 0, y: 0, w: 1300, h: 680 }, [{ x: 650, y: 700, dx: 0, dy: -1 }]);
+  g.setLayout({ x: 0, y: 0, w: 1300, h: 640 }, [{ x: 40, y: 600, dx: 0.5, dy: -0.87 }]);
   return g;
 }
 
-function resolve(g: Game, maxSeconds = 60): Fx[] {
+/** Run for some seconds and collect what happened. */
+function run(g: Game, seconds: number): Fx[] {
   const fx: Fx[] = [];
-  let t = 0;
-  while (g.phase !== "AIMING" && t < maxSeconds) {
+  for (let i = 0; i < seconds * 60; i++) {
     g.tick(1 / 60);
-    t += 1 / 60;
     fx.push(...g.fx.splice(0));
   }
-  fx.push(...g.fx.splice(0));
-  expect(g.phase).toBe("AIMING");
   return fx;
 }
 
-const pops = (fx: Fx[]) => fx.filter((f) => f.kind === "pop");
+const pops = (fx: Fx[]) => fx.filter((f): f is Extract<Fx, { kind: "pop" }> => f.kind === "pop");
+const give = (g: Game, id: string, level = 1) => { g.unlocks[id] = level; };
+function own(g: Game, id: string): void {
+  g.wallet = 1e12;
+  g.tier = 5;
+  expect(g.buy(id)).toBe(true);
+}
 
-describe("a new game", () => {
-  it("starts with exactly six bubbles and nothing pops or refills by itself", () => {
+describe("the flow", () => {
+  it("nothing is blown and nothing is earned until the player acts", () => {
     const g = empty();
-    g.seed(6, true);
-    expect(g.bubbles.length).toBe(6);
-    for (let i = 0; i < 60 * 30; i++) g.tick(1 / 60);
-    expect(g.bubbles.length).toBe(6);
+    run(g, 20);
+    expect(g.bubbles.length).toBe(0);
     expect(g.wallet).toBe(0);
-    expect(g.phase).toBe("AIMING");
   });
 
-  it("gives nothing for a click on empty space", () => {
+  it("a bubble always pops when it reaches the right side", () => {
+    const g = empty();
+    put(g, 200, 300, 0);
+    const fx = run(g, 25);
+    const p = pops(fx);
+    expect(p.length).toBe(1);
+    expect(p[0].cause).toBe("wall");
+    expect(p[0].x).toBeGreaterThan(1300 - 30);
+    expect(g.bubbles.length).toBe(0);
+    expect(g.wallet).toBeGreaterThan(0);
+  });
+
+  it("the longer a bubble lives, the more it pays", () => {
+    const young = empty();
+    put(young, 1200, 300, 0);
+    const a = pops(run(young, 20))[0];
+    const old = empty();
+    put(old, 100, 300, 0);
+    const b = pops(run(old, 25))[0];
+    expect(b.ripe).toBeGreaterThan(a.ripe);
+    expect(b.points).toBeGreaterThan(a.points);
+  });
+
+  it("no bubble lives for ever, even in a whirlpool behind a plank", () => {
+    const g = empty();
+    own(g, "vortex");
+    own(g, "wall");
+    const v = g.gadgets.find((o) => o.kind === "vortex")!;
+    g.moveGadget(v.id, 400, 320);
+    for (let i = 0; i < 12; i++) put(g, 380 + (i % 4) * 30, 280 + Math.floor(i / 4) * 40, i % 5);
+    run(g, FLOW.maxLife + 5);
+    expect(g.bubbles.length).toBe(0);
+  });
+
+  it("gives nothing for a click on empty space, and spends no pin", () => {
     const g = empty();
     put(g, 100, 100, 0);
     expect(g.click(600, 600)).toBe(false);
     expect(g.wallet).toBe(0);
-    expect(g.phase).toBe("AIMING");
+    expect(g.pins).toBe(FLOW.pins);
+  });
+
+  it("pins run out and grow back", () => {
+    const g = empty();
+    for (let i = 0; i < 5; i++) put(g, 100 + i * 150, 100 + (i % 2) * 300, i);
+    let ok = 0;
+    for (const b of [...g.bubbles]) if (g.click(b.x, b.y)) ok++;
+    expect(ok).toBe(FLOW.pins);
+    run(g, FLOW.pinSeconds + 0.2);
+    expect(g.pins).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -63,7 +108,7 @@ describe("the colour rule", () => {
     const green = put(g, 300, 360, 1);
     const rainbow = put(g, 240, 300, RAINBOW);
     g.click(300, 300);
-    resolve(g);
+    run(g, 1);
     expect(g.bubbles.map((b) => b.id).sort()).toEqual([green.id, rainbow.id].sort());
     expect(g.bubbles.find((b) => b.id === blue.id)).toBeUndefined();
   });
@@ -74,9 +119,9 @@ describe("the colour rule", () => {
     put(g, 360, 300, 0);
     put(g, 300, 360, 1);
     put(g, 240, 300, 2);
-    const far = put(g, 1200, 600, 3);
+    const far = put(g, 900, 600, 3);
     g.click(300, 300);
-    resolve(g);
+    run(g, 1);
     expect(g.bubbles.map((b) => b.id)).toEqual([far.id]);
   });
 
@@ -88,7 +133,7 @@ describe("the colour rule", () => {
     const sameFar = put(g, 300 + d, 300, 0);
     const otherNear = put(g, 300, 350, 1);
     g.click(300, 300);
-    resolve(g);
+    run(g, 1);
     expect(g.bubbles.find((b) => b.id === sameFar.id)).toBeUndefined();
     expect(g.bubbles.find((b) => b.id === otherNear.id)).toBeDefined();
 
@@ -96,32 +141,20 @@ describe("the colour rule", () => {
     put(g2, 300, 300, 0);
     const untouched = put(g2, 300 + d, 300, 0);
     g2.click(300, 300);
-    resolve(g2);
+    run(g2, 1);
     expect(g2.bubbles.find((b) => b.id === untouched.id)).toBeDefined();
   });
 
   it("an echo is a second wave from the same spot and stays colour locked", () => {
     const g = empty();
-    g.levels.echo = 3;
+    give(g, "echo", 3);
     put(g, 300, 300, 0);
     const other = put(g, 350, 300, 1);
-    const fx = (g.click(300, 300), resolve(g));
-    const waves = fx.filter((f) => f.kind === "wave");
+    g.click(300, 300);
+    const waves = run(g, 1).filter((f) => f.kind === "wave");
     expect(waves.length).toBe(2);
     expect(waves.filter((w) => w.kind === "wave" && w.echo).length).toBe(1);
     expect(g.bubbles.map((b) => b.id)).toEqual([other.id]);
-  });
-
-  it("an echo catches a same-colour bubble that drifted in late, once per source", () => {
-    const g = empty();
-    g.levels.echo = 3;
-    put(g, 300, 300, 0);
-    g.click(300, 300);
-    const late = put(g, 340, 300, 0); // arrives after the first wave left
-    const fx = resolve(g);
-    expect(g.bubbles.find((b) => b.id === late.id)).toBeUndefined();
-    // two sources, each with its wave and exactly one echo
-    expect(fx.filter((f) => f.kind === "wave" && f.echo).length).toBe(2);
   });
 
   it("lightning jumps to at most three others, across colours", () => {
@@ -129,13 +162,13 @@ describe("the colour rule", () => {
     put(g, 300, 300, 0, "lightning");
     for (let i = 0; i < 5; i++) put(g, 300 + (i + 1) * 60, 500, 1 + (i % 3));
     g.click(300, 300);
-    const fx = resolve(g);
+    const fx = run(g, 1);
     expect(fx.filter((f) => f.kind === "bolt").length).toBe(3);
     expect(pops(fx).length).toBeGreaterThanOrEqual(4);
   });
 });
 
-describe("cascades", () => {
+describe("chains", () => {
   it("a bubble hit by several waves at once pays and pops once", () => {
     const g = empty();
     put(g, 300, 300, 0);
@@ -144,65 +177,107 @@ describe("cascades", () => {
     put(g, 300, 250, 0);
     const mid = put(g, 300, 350, 0);
     g.click(300, 300);
-    const fx = resolve(g);
-    const p = pops(fx);
+    const p = pops(run(g, 1));
     expect(p.length).toBe(5);
-    expect(p.filter((f) => f.kind === "pop" && f.x === mid.x && f.y === mid.y).length).toBe(1);
-    // five ordinary pops: four at x1, the fifth at x2
-    expect(g.wallet).toBe(1 + 1 + 1 + 1 + 2);
+    expect(p.filter((f) => Math.abs(f.x - mid.x) < 3 && Math.abs(f.y - mid.y) < 3).length).toBe(1);
     expect(g.stats.lifetimePops).toBe(5);
+    expect(g.wallet).toBe(p.reduce((s, f) => s + f.points, 0));
   });
 
-  it("ends with 300 bubbles and every synergy at full level", () => {
+  it("ends with a full top machine and every unlock at full level", () => {
     const g = empty(5);
     g.tier = 5;
-    for (const u of UPGRADES) g.levels[u.id] = u.max;
-    g.seed(300);
-    expect(g.bubbles.length).toBe(300);
-    const first = g.bubbles[0];
-    expect(g.click(first.x, first.y)).toBe(true);
-    const fx = resolve(g, 120);
-    expect(pops(fx).length).toBe(300 - g.bubbles.length);
+    g.wallet = 1e15;
+    for (const u of UNLOCKS) while (g.buy(u.id)) { /* to the top */ }
+    g.setPressure(1);
+    let blown = 0;
+    for (let i = 0; i < 4; i++) {
+      if (g.blow()) blown++;
+      run(g, 2);
+    }
+    expect(blown).toBeGreaterThan(0);
+    const first = g.bubbles.find((b) => b.life === "live")!;
+    g.click(first.x, first.y);
+    run(g, FLOW.maxLife + 20);
+    expect(g.bubbles.length).toBe(0);
     expect(g.pendingEvents()).toBe(0);
-  });
-
-  it("locks blowing, shopping and new pops while it resolves", () => {
-    const g = empty();
-    g.wallet = 10_000;
-    put(g, 300, 300, 0);
-    put(g, 350, 300, 0);
-    const other = put(g, 900, 300, 1);
-    g.click(300, 300);
-    expect(g.phase).toBe("RESOLVING");
-    expect(g.blow()).toBe(false);
-    expect(g.buyUpgrade("shockwave")).toBe(false);
-    expect(g.buyTier()).toBe(false);
-    expect(g.buyHoop("paint")).toBe(false);
-    expect(g.click(other.x, other.y)).toBe(false);
-    expect(g.wallet).toBeGreaterThanOrEqual(10_000);
-    resolve(g);
   });
 
   it("precision pays only on the bubble the player popped", () => {
     const g = empty();
-    g.levels.precision = 3;
+    give(g, "precision", 3);
     put(g, 300, 300, 0);
     put(g, 350, 300, 0);
     g.click(300, 300);
-    const p = pops(resolve(g));
-    expect(p.map((f) => (f.kind === "pop" ? f.points : 0))).toEqual([4, 1]);
+    const p = pops(run(g, 1));
+    expect(p.map((f) => f.points)).toEqual([4, 1]);
   });
 
-  it("frenzy is spent on the next cascade and doubles it", () => {
+  it("frenzy is spent on the next chain the player starts and doubles it", () => {
     const g = empty();
     g.frenzyArmed = true;
     g.heat = 100;
     put(g, 300, 300, 0);
     g.click(300, 300);
-    resolve(g);
+    run(g, 0.5);
     expect(g.wallet).toBe(2);
     expect(g.frenzyArmed).toBe(false);
     expect(g.heat).toBe(0);
+  });
+});
+
+describe("bubble powers", () => {
+  it("a ghost goes through the wall once, then pops like the rest", () => {
+    const g = empty();
+    put(g, 1200, 300, 0, "ghost");
+    const fx = run(g, 6);
+    expect(pops(fx).length).toBe(0);
+    expect(g.bubbles.length).toBe(1);
+    expect(g.bubbles[0].x).toBeLessThan(900);
+    const later = pops(run(g, 30));
+    expect(later.length).toBe(1);
+    expect(later[0].cause).toBe("wall");
+  });
+
+  it("a twin pops into two plain bubbles, which do not split again", () => {
+    const g = empty();
+    put(g, 300, 300, 2, "twin");
+    g.click(300, 300);
+    run(g, 0.2);
+    expect(g.bubbles.length).toBe(2);
+    expect(g.bubbles.every((b) => b.special === "normal" && b.colour === 2)).toBe(true);
+    run(g, 40);
+    expect(g.bubbles.length).toBe(0);
+    expect(g.stats.lifetimePops).toBe(3);
+  });
+
+  it("a clock ripens three times as fast", () => {
+    const g = empty();
+    const plain = put(g, 100, 100, 0);
+    const clock = put(g, 100, 500, 1, "clock");
+    run(g, 2);
+    expect(clock.age / plain.age).toBeCloseTo(3, 1);
+  });
+
+  it("a heart ripens what is in reach instead of popping it", () => {
+    const g = empty();
+    put(g, 300, 300, 0, "heart");
+    const near = put(g, 350, 300, 1);
+    const far = put(g, 900, 300, 1);
+    g.click(300, 300);
+    run(g, 0.1);
+    expect(near.life).toBe("live");
+    expect(near.age - far.age).toBeCloseTo(6, 1);
+  });
+
+  it("a magnet drags its own colour, not the others", () => {
+    const g = empty();
+    const m = put(g, 300, 300, 0, "magnet");
+    const same = put(g, 300, 480, 0);
+    const other = put(g, 300, 120, 1);
+    run(g, 1.5);
+    expect(Math.abs(same.y - m.y)).toBeLessThan(160);
+    expect(Math.abs(other.y - m.y)).toBeGreaterThan(160);
   });
 });
 
@@ -216,13 +291,11 @@ describe("the machine", () => {
     expect(high.radius).toBeLessThan(low.radius);
     expect(high.count).toBe(TIERS[2].capacity);
     g.setPressure(1);
-    for (let round = 0; round < 4; round++) {
+    for (let round = 0; round < 6; round++) {
       g.blow();
-      resolve(g);
+      run(g, 1);
       expect(g.liveCount()).toBeLessThanOrEqual(g.capacity());
     }
-    expect(g.liveCount()).toBe(g.capacity());
-    expect(g.blow()).toBe(false);
   });
 
   it("does not double a batch on a double press", () => {
@@ -230,7 +303,7 @@ describe("the machine", () => {
     g.setPressure(0);
     expect(g.blow()).toBe(true);
     expect(g.blow()).toBe(false);
-    resolve(g);
+    run(g, 1);
     expect(g.liveCount()).toBe(3);
   });
 
@@ -244,80 +317,160 @@ describe("the machine", () => {
       expect(g.wallet).toBe(0);
       expect(g.tier).toBe(t);
     }
-    g.wallet = 1e9;
+    g.wallet = 1e12;
     expect(g.buyTier()).toBe(false);
-  });
-
-  it("cannot overspend or pass an upgrade's top level", () => {
-    const g = empty();
-    g.wallet = g.upgradeCost("shockwave") - 1;
-    expect(g.buyUpgrade("shockwave")).toBe(false);
-    g.wallet = 1e9;
-    const max = UPGRADES.find((u) => u.id === "shockwave")!.max;
-    for (let i = 0; i < max; i++) expect(g.buyUpgrade("shockwave")).toBe(true);
-    expect(g.buyUpgrade("shockwave")).toBe(false);
-    expect(g.levels.shockwave).toBe(max);
   });
 });
 
-describe("hoops", () => {
-  function rise(g: Game, b: Bubble, frames = 90): void {
-    b.vy = -400;
-    for (let i = 0; i < frames; i++) g.tick(1 / 60);
-  }
+describe("unlockables", () => {
+  it("there are fifty, with nine shaped bubble types and the rainbow", () => {
+    expect(UNLOCK_TOTAL).toBe(50);
+    expect(new Set(UNLOCKS.map((u) => u.id)).size).toBe(UNLOCKS.length);
+    expect(UNLOCKS.filter((u) => u.group === "types").length).toBe(10);
+  });
 
-  it("changes a bubble that passes through, and runs out of charges", () => {
+  it("cannot overspend, pass the top level, or buy ahead of the machine", () => {
     const g = empty();
-    g.wallet = 1e6;
-    expect(g.buyHoop("gilding")).toBe(true);
-    const h = g.hoops[0];
-    g.moveHoop(h.id, 400, 300);
-    const { x, y } = g.hoopPos(h);
+    const shock = UNLOCKS.find((u) => u.id === "shockwave")!;
+    g.wallet = g.cost(shock) - 1;
+    expect(g.buy("shockwave")).toBe(false);
+    g.wallet = 1e12;
+    for (let i = 0; i < shock.max; i++) expect(g.buy("shockwave")).toBe(true);
+    expect(g.buy("shockwave")).toBe(false);
+    expect(g.buy("portal")).toBe(false); // needs a bigger machine
+    g.tier = 4;
+    expect(g.buy("portal")).toBe(true);
+  });
+
+  it("a type only appears once it is unlocked", () => {
+    const g = empty(9);
+    g.tier = 5;
+    g.setPressure(1);
+    const seen = new Set<string>();
+    for (let i = 0; i < 12; i++) {
+      g.blow();
+      run(g, 2);
+      g.bubbles.forEach((b) => seen.add(b.special));
+      g.bubbles.length = 0;
+    }
+    expect([...seen]).toEqual(["normal"]);
+    give(g, "type-heart");
+    for (let i = 0; i < 12; i++) {
+      g.blow();
+      run(g, 2);
+      g.bubbles.forEach((b) => seen.add(b.special));
+      g.bubbles.length = 0;
+    }
+    expect([...seen].sort()).toEqual(["heart", "normal"]);
+  });
+
+  it("gadgets past the machine's slots are stowed, and can be swapped in", () => {
+    const g = empty();
+    g.wallet = 1e12;
+    for (const id of ["fan", "bumper", "hoop-paint"]) expect(g.buy(id)).toBe(true);
+    expect(g.placed()).toBe(TIERS[0].slots);
+    g.tier = 1;
+    g.buy("wall");
+    g.buy("fan2");
+    expect(g.placed()).toBe(TIERS[1].slots);
+    const stowed = g.gadgets.find((o) => o.stowed)!;
+    expect(g.toggleStow(stowed.id)).toBe(false);
+    expect(g.toggleStow(g.gadgets[0].id)).toBe(true);
+    expect(g.toggleStow(stowed.id)).toBe(true);
+  });
+});
+
+describe("gadgets", () => {
+  it("a hoop changes a bubble that flies through, and runs out of charges", () => {
+    const g = empty();
+    own(g, "hoop-gilding");
+    const h = g.gadgets[0];
+    g.moveGadget(h.id, 600, 300);
+    const { x, y } = g.gadgetPos(h);
     const charges = h.charges;
     const through: Bubble[] = [];
     for (let i = 0; i < charges + 1; i++) {
-      const b = put(g, x, y + 60, 0);
-      rise(g, b);
+      const b = put(g, x - 60, y, 0);
+      for (let k = 0; k < 120 && b.x < x + 30; k++) g.tick(1 / 60);
       through.push(b);
-      b.x = 1000 + i * 45; // park it out of the way
-      b.y = 600;
-      b.vy = 0;
-      b.prevY = 600;
+      g.bubbles.length = 0;
     }
     expect(through.slice(0, charges).every((b) => b.special === "gold")).toBe(true);
     expect(through[charges].special).toBe("normal");
     expect(h.charges).toBe(0);
+    g.blow();
+    expect(h.charges).toBe(charges);
   });
 
-  it("misses a bubble that passes beside it", () => {
+  it("a hoop misses a bubble that passes beside it", () => {
     const g = empty();
-    g.wallet = 1e6;
-    g.buyHoop("pump");
-    const h = g.hoops[0];
-    g.moveHoop(h.id, 400, 300);
-    const { x, y } = g.hoopPos(h);
-    const b = put(g, x + HOOP.radius + 40, y + 60, 0);
-    rise(g, b);
+    own(g, "hoop-pump");
+    const h = g.gadgets[0];
+    g.moveGadget(h.id, 600, 300);
+    const { x, y } = g.gadgetPos(h);
+    const b = put(g, x - 60, y + GADGET.hoopRadius + 50, 0);
+    for (let k = 0; k < 120 && b.x < x + 30; k++) g.tick(1 / 60);
     expect(b.r).toBe(20);
   });
 
-  it("recharges when a batch is blown", () => {
+  it("a fan turns bubbles aside so they live longer", () => {
+    const plain = empty();
+    put(plain, 200, 320, 0);
+    const a = pops(run(plain, 40))[0];
     const g = empty();
-    g.wallet = 1e6;
-    g.buyHoop("paint");
-    g.hoops[0].charges = 0;
-    g.blow();
-    expect(g.hoops[0].charges).toBe(g.hoopCharges(g.hoops[0]));
+    own(g, "fan");
+    const fan = g.gadgets[0];
+    g.moveGadget(fan.id, 700, 320);
+    fan.angle = Math.PI; // blowing back at the stream
+    put(g, 200, 320, 0);
+    const b = pops(run(g, 60))[0];
+    expect(b.ripe).toBeGreaterThan(a.ripe);
   });
 
-  it("is limited to the machine's slots and one of each kind", () => {
+  it("a bumper bounces and ripens", () => {
     const g = empty();
-    g.wallet = 1e6;
-    expect(g.buyHoop("paint")).toBe(true);
-    expect(g.buyHoop("paint")).toBe(false);
-    expect(g.buyHoop("pump")).toBe(false); // the wand has one slot
-    g.tier = 1;
-    expect(g.buyHoop("pump")).toBe(true);
+    own(g, "bumper");
+    g.moveGadget(g.gadgets[0].id, 500, 300);
+    const b = put(g, 380, 300, 0);
+    const fx = run(g, 3);
+    expect(fx.some((f) => f.kind === "gadget" && f.what === "bumper")).toBe(true);
+    expect(b.age).toBeGreaterThan(3.5);
+    expect(Math.hypot(b.x - 500, b.y - 300)).toBeGreaterThanOrEqual(GADGET.bumperRadius + b.r - 1);
+  });
+
+  it("a cactus pops what touches it", () => {
+    const g = empty();
+    own(g, "cactus");
+    g.moveGadget(g.gadgets[0].id, 500, 300);
+    put(g, 400, 300, 0);
+    const p = pops(run(g, 4));
+    expect(p[0].cause).toBe("cactus");
+  });
+
+  it("a portal carries a bubble back, twice at most", () => {
+    const g = empty();
+    own(g, "portal");
+    const p = g.gadgets[0];
+    g.moveGadget(p.id, 900, 300);
+    g.moveGadget(p.id, 150, 300, true);
+    const b = put(g, 800, 300, 0);
+    const fx = run(g, 60);
+    expect(fx.filter((f) => f.kind === "gadget" && f.what === "portal").length).toBe(GADGET.portalUses);
+    expect(pops(fx).length).toBe(1);
+    expect(b.portals).toBe(GADGET.portalUses);
+  });
+
+  it("a tap turns a fan and recolours a paint hoop", () => {
+    const g = empty();
+    own(g, "fan");
+    own(g, "hoop-paint");
+    const [fan, hoop] = g.gadgets;
+    const a0 = fan.angle;
+    const c0 = hoop.colour;
+    expect(g.tapGadget(fan.id)).toBe(true);
+    expect(g.tapGadget(hoop.id)).toBe(true);
+    expect(fan.angle).not.toBe(a0);
+    expect(hoop.colour).not.toBe(c0);
   });
 });
 
@@ -338,32 +491,40 @@ describe("audio bag", () => {
 });
 
 describe("saving", () => {
-  it("round trips progress and starts again in a stable state", () => {
+  it("round trips progress", () => {
     const g = empty();
-    g.wallet = 1234;
+    g.wallet = 1e9;
     g.tier = 3;
-    g.levels.echo = 2;
-    g.buyHoop("pump");
+    g.buy("echo");
+    g.buy("echo");
+    g.buy("hoop-pump");
+    g.buy("fan");
+    g.gadgets[1].angle = Math.PI;
     g.stats.bestChain = 40;
-    const data = parseSave(JSON.stringify(g.save({ settings: DEFAULT_SETTINGS, tutorial: 3 })))!;
+    const data = parseSave(JSON.stringify(g.save({ settings: DEFAULT_SETTINGS, tutorialDone: true })))!;
     const g2 = empty();
     g2.load(data);
     expect(g2.wallet).toBe(g.wallet);
     expect(g2.tier).toBe(3);
-    expect(g2.levels.echo).toBe(2);
-    expect(g2.hoops.map((h) => h.type)).toEqual(["pump"]);
+    expect(g2.level("echo")).toBe(2);
+    expect(g2.gadgets.map((h) => h.unlock).sort()).toEqual(["fan", "hoop-pump"]);
+    expect(g2.gadgets.find((o) => o.unlock === "fan")!.angle).toBe(Math.PI);
     expect(g2.stats.bestChain).toBe(40);
-    expect(g2.phase).toBe("AIMING");
+    expect(data.tutorialDone).toBe(true);
   });
 
-  it("drops corrupt or foreign saves and repairs bad fields", () => {
+  it("drops corrupt or foreign saves, repairs bad fields and carries an old save's points over", () => {
     expect(parseSave("{not json")).toBeNull();
     expect(parseSave(JSON.stringify({ v: 99 }))).toBeNull();
     expect(parseSave("null")).toBeNull();
-    const d = parseSave(JSON.stringify({ v: 1, wallet: "lots", tier: 99, levels: { shockwave: 500 }, hoops: [{ type: "nope" }] }))!;
+    const d = parseSave(JSON.stringify({ v: 2, wallet: "lots", tier: 99, unlocks: { shockwave: 500, nope: 3 }, gadgets: [{ unlock: "nope" }] }))!;
     expect(d.wallet).toBe(0);
     expect(d.tier).toBe(5);
-    expect(d.levels.shockwave).toBe(UPGRADES.find((u) => u.id === "shockwave")!.max);
-    expect(d.hoops).toEqual([]);
+    expect(d.unlocks).toEqual({ shockwave: UNLOCKS.find((u) => u.id === "shockwave")!.max });
+    expect(d.gadgets).toEqual([]);
+    const v1 = parseSave(JSON.stringify({ v: 1, wallet: 77, tier: 2, levels: { echo: 2 } }))!;
+    expect(v1.wallet).toBe(77);
+    expect(v1.tier).toBe(2);
+    expect(v1.unlocks).toEqual({});
   });
 });

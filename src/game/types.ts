@@ -1,8 +1,9 @@
-import type { HoopType, UpgradeId } from "../config/balance";
+import type { GadgetKind, HoopType, Special } from "../config/balance";
 
-export type Special = "normal" | "gold" | "bomb" | "lightning" | "bonus";
+export type { Special };
 export type Life = "live" | "pending" | "popped";
-export type Phase = "AIMING" | "RESOLVING" | "PRODUCING";
+/** Why a bubble popped. */
+export type Cause = "manual" | "wave" | "bolt" | "wall" | "cactus" | "age";
 
 export interface Bubble {
   id: number;
@@ -19,21 +20,38 @@ export interface Bubble {
   phase: number;
   /** 0 as it leaves the nozzle, 1 fully blown. */
   emerge: number;
-  /** One bit per hoop id it has already been through. */
+  /** Seconds lived: what makes it worth more. */
+  age: number;
+  /** One bit per gadget id whose hoop it has already been through. */
   hoopMask: number;
-  prevY: number;
+  prevX: number;
+  /** Portal trips taken, seconds spent in whirlpools, and seconds until it can bounce again. */
+  portals: number;
+  spin: number;
+  bounceWait: number;
+  /** A ghost that has already been through the wall. */
+  wrapped: boolean;
 }
 
-export interface Hoop {
+export interface Gadget {
   id: number;
-  type: HoopType;
+  /** The unlock that owns it. */
+  unlock: string;
+  kind: GadgetKind;
+  hoop?: HoopType;
   /** Position as a share of the arena, so a resize keeps it in place. */
   fx: number;
   fy: number;
-  level: number;
+  /** A portal's exit. */
+  fx2: number;
+  fy2: number;
+  /** Radians, in steps of an eighth of a turn. */
+  angle: number;
   /** Colour a paint hoop gives. */
   colour: number;
   charges: number;
+  /** Owned but not out in the arena. */
+  stowed: boolean;
 }
 
 export interface Nozzle {
@@ -61,6 +79,7 @@ export interface CascadeEvent {
   y: number;
   colour: number;
   reach: number;
+  cause: Cause;
 }
 
 export interface CascadeResult {
@@ -72,10 +91,10 @@ export interface CascadeResult {
 
 /** What the simulation tells the renderer and the audio about. */
 export type Fx =
-  | { kind: "pop"; x: number; y: number; r: number; colour: number; special: Special; chain: number; manual: boolean; points: number }
+  | { kind: "pop"; x: number; y: number; r: number; colour: number; special: Special; chain: number; cause: Cause; points: number; ripe: number }
   | { kind: "wave"; x: number; y: number; reach: number; colour: number; echo: boolean }
   | { kind: "bolt"; x1: number; y1: number; x2: number; y2: number; delay: number }
-  | { kind: "hoop"; hoop: number; x: number; y: number; type: HoopType }
+  | { kind: "gadget"; gadget: number; x: number; y: number; what: GadgetKind }
   | { kind: "spawn"; nozzle: number; x: number; y: number; r: number }
   | { kind: "milestone"; chain: number }
   | { kind: "frenzyReady" }
@@ -85,21 +104,22 @@ export interface Stats {
   lifetimePops: number;
   lifetimePoints: number;
   bestChain: number;
+  /** The most one bubble has paid. */
+  bestBubble: number;
 }
 
 export interface SaveData {
-  v: 1;
+  v: 2;
   wallet: number;
   tier: number;
-  levels: Partial<Record<UpgradeId, number>>;
-  hoops: Array<Pick<Hoop, "type" | "fx" | "fy" | "level" | "colour">>;
+  unlocks: Record<string, number>;
+  gadgets: Array<Pick<Gadget, "unlock" | "fx" | "fy" | "fx2" | "fy2" | "angle" | "colour" | "stowed">>;
   pressure: number;
   heat: number;
   frenzyArmed: boolean;
   stats: Stats;
-  liveBubbles: number;
   settings: Settings;
-  tutorial: number;
+  tutorialDone: boolean;
 }
 
 export interface Settings {

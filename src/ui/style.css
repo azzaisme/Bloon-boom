@@ -109,6 +109,27 @@ html, body {
 
 #debug { position: absolute; left: 8px; top: 8px; font: 12px ui-monospace, monospace; color: #9f9; background: #0008; padding: 4px 6px; border-radius: 6px; }
 
+#pins { display: flex; gap: 4px; align-items: center; height: 25px; }
+.pin {
+  width: 15px; height: 15px; border-radius: 50%; border: 2.5px solid var(--ink);
+  background: linear-gradient(to top, #8a93c4 var(--fill), #3a3560 var(--fill));
+}
+.pin.full { background: var(--pink); box-shadow: 0 0 0 1.5px var(--paper) inset; }
+#pin-stat.empty { animation: shake 0.25s 2; border-color: var(--red); }
+@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+#tutor {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: min(560px, calc(100% - 20px));
+  background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: 16px;
+  padding: 8px 14px 10px; box-shadow: 0 4px 0 var(--ink); z-index: 4;
+}
+#tutor[hidden] { display: none; }
+#tutor b { font-family: "Bangers", sans-serif; font-weight: normal; letter-spacing: 0.06em; font-size: 16px; color: #a8382c; }
+#tutor p { margin: 2px 0 8px; font-size: 16px; line-height: 1.35; user-select: text; }
+#tutor .acts { display: flex; justify-content: flex-end; gap: 8px; }
+#tutor .btn { box-shadow: 0 3px 0 var(--ink); }
+#tutor-next { background: var(--yellow); }
+
 /* ---------- bottom controls ---------- */
 #controls {
   display: flex; align-items: center; gap: 12px; padding: 8px 12px 10px; flex-wrap: wrap; justify-content: center;
@@ -148,7 +169,7 @@ input[type="range"] { width: 100%; accent-color: var(--pink); height: 26px; }
 #shop-head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .tabs { display: flex; gap: 4px; flex: 1; }
 .tab {
-  flex: 1; font-family: "Bangers", sans-serif; font-size: 16px; letter-spacing: 0.04em;
+  flex: 1; font-family: "Bangers", sans-serif; font-size: 14px; letter-spacing: 0.02em;
   background: var(--panel-2); color: var(--muted); border: 3px solid var(--ink); border-radius: 12px 12px 4px 4px;
   padding: 6px 4px; cursor: pointer; min-height: 40px;
 }
@@ -161,7 +182,10 @@ input[type="range"] { width: 100%; accent-color: var(--pink); height: 26px; }
 .item h3 { margin: 0; font-family: "Bangers", sans-serif; font-weight: normal; font-size: 20px; letter-spacing: 0.04em; }
 .item .lvl { font-size: 12px; color: var(--muted); margin-left: 6px; font-family: system-ui, sans-serif; }
 .item p { margin: 0; font-size: 13px; color: var(--muted); grid-column: 1; }
-.item .btn { grid-column: 2; grid-row: 1 / span 2; min-width: 86px; }
+.item .acts { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 6px; }
+.item .btn { min-width: 86px; }
+.item.owned { border-color: #4fae7a; }
+.item.locked-item { opacity: 0.55; }
 .item .btn.can { background: var(--green); }
 .note { font-size: 13px; color: var(--muted); margin: 0 2px; }
 .locked { text-align: center; color: var(--yellow); font-family: "Bangers", sans-serif; letter-spacing: 0.05em; }
@@ -187,8 +211,10 @@ details b { color: var(--text); }
   .value { font-size: 20px; }
   #machine-info { min-width: 0; flex: 1 1 100%; flex-direction: row; gap: 10px; align-items: baseline; justify-content: center; }
   .btn.big { font-size: 22px; padding: 8px 16px; }
+  #tutor { bottom: auto; top: 8px; padding: 6px 10px 8px; }
+  #tutor p { font-size: 14px; margin-bottom: 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #hint.nudge, .btn.nudge, #heat.ready { animation: none; }
+  #hint.nudge, .btn.nudge, #heat.ready, #pin-stat.empty { animation: none; }
 }

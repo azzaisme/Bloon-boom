@@ -1,56 +1,64 @@
-import { it } from "vitest";
-import { TIERS, UPGRADES } from "../src/config/balance";
+import { describe, expect, it } from "vitest";
+import { TIERS, UNLOCKS, UNLOCK_TOTAL } from "../src/config/balance";
 import { Game } from "../src/game/game";
+import { computeLayout } from "../src/machine/layout";
 
 /**
- * Not a pass/fail test: a simple bot plays and prints how many actions each
- * machine tier takes, so pacing is measured rather than guessed.  The bot
- * pops the bubble with the most same-colour neighbours in reach, blows when
- * nothing chains, and buys the next tier first, then the cheapest upgrade.
+ * A plain bot: blows whenever it can, spends a pin on the bubble with the most
+ * same-coloured neighbours, buys the cheapest thing on offer and leaves its
+ * gadgets where they land.  A player who lays out paths does better.
  */
-it("prints the pacing of a greedy bot", () => {
-  const g = new Game(11);
-  g.setLayout({ x: 0, y: 0, w: 1300, h: 640 }, [{ x: 0, y: 600, dx: 0.97, dy: -0.24 }]);
-  g.seed(6, true);
-  let actions = 0;
-  let seconds = 0;
-  const settle = () => {
-    let n = 0;
-    do { g.tick(1 / 60); n++; } while (g.phase !== "AIMING" && n < 60 * 120);
-    seconds += n / 60;
-    g.fx.length = 0;
+function play(seed: number, minutes: number) {
+  const g = new Game(seed);
+  const lay = () => {
+    const l = computeLayout(16 / 9, g.tier);
+    g.setLayout(l.arena, l.nozzles);
   };
-  const log: string[] = [];
-  let tier = 0;
-  while (g.tier < TIERS.length - 1 && actions < 4000) {
-    let bought = true;
-    while (bought) {
-      bought = g.buyTier();
-      if (!bought && g.nextTierCost() !== null && g.wallet < g.nextTierCost()! * 0.5) {
-        const cheap = UPGRADES.filter((u) => g.levels[u.id] < u.max).sort((a, b) => g.upgradeCost(a.id) - g.upgradeCost(b.id))[0];
-        if (cheap && g.upgradeCost(cheap.id) < g.wallet * 0.6) bought = g.buyUpgrade(cheap.id);
+  lay();
+  const tierAt: number[] = [0];
+  let doneAt = -1;
+  const steps = minutes * 60 * 60;
+  for (let i = 0; i < steps; i++) {
+    g.tick(1 / 60);
+    g.fx.length = 0;
+    if (i % 30 !== 0) continue;
+    g.blow();
+    if (g.pins >= 1) {
+      let best = null as null | { x: number; y: number };
+      let most = 1;
+      for (const b of g.bubbles) {
+        if (b.life !== "live" || b.emerge < 1) continue;
+        const reach = g.reachOf(b);
+        let n = 0;
+        for (const o of g.bubbles) if (o !== b && o.colour === b.colour && Math.hypot(o.x - b.x, o.y - b.y) < reach) n++;
+        if (n > most) { most = n; best = b; }
       }
-      if (g.tier !== tier) {
-        tier = g.tier;
-        const nozzles = Array.from({ length: TIERS[tier].nozzles }, (_, i) => ({ x: 100 + (1100 * i) / Math.max(1, TIERS[tier].nozzles - 1), y: 660, dx: 0, dy: -1 }));
-        g.setLayout(g.arena, nozzles);
-        log.push(`tier ${tier + 1} (${TIERS[tier].name}) after ${actions} actions, ~${Math.round(seconds + actions * 1.5)} s, best chain ${g.stats.bestChain}`);
-      }
+      if (best) g.click(best.x, best.y);
     }
-    let best = null as null | { x: number; y: number; n: number };
-    for (const b of g.bubbles) {
-      const reach = g.reachOf(b);
-      const n = g.bubbles.filter((o) => o !== b && (b.colour === 5 || o.colour === b.colour) && Math.hypot(o.x - b.x, o.y - b.y) - o.r * 0.6 <= reach).length;
-      if (!best || n > best.n) best = { x: b.x, y: b.y, n };
+    for (;;) {
+      const next = g.nextTierCost();
+      const offers = UNLOCKS.filter((u) => g.available(u) && g.level(u.id) < u.max).sort((a, b) => g.cost(a) - g.cost(b));
+      const cheap = offers[0];
+      if (next !== null && g.wallet >= next && (!cheap || next <= g.cost(cheap) * 4)) {
+        g.buyTier();
+        lay();
+        tierAt[g.tier] = g.time / 60;
+      } else if (cheap && g.buy(cheap.id)) continue;
+      else break;
     }
-    const room = g.batchPlan().count;
-    if (room > 0 && (!best || best.n === 0 || g.liveCount() < g.capacity() * 0.4)) g.blow();
-    else if (best) g.click(best.x, best.y);
-    else break;
-    actions++;
-    settle();
-    seconds += 3; // a little wander between actions
-    for (let i = 0; i < 180; i++) g.tick(1 / 60);
+    if (doneAt < 0 && g.collected() === UNLOCK_TOTAL && UNLOCKS.every((u) => g.level(u.id) === u.max)) doneAt = g.time / 60;
   }
-  console.log(log.join("\n") + `\nfinished with ${g.wallet} points, ${g.stats.lifetimePops} pops, best chain ${g.stats.bestChain}`);
-}, 120_000);
+  return { g, tierAt, doneAt };
+}
+
+describe("pacing", () => {
+  it("a plain bot reaches each machine at a sensible pace", () => {
+    const { g, tierAt, doneAt } = play(11, 75);
+    console.log("minutes to each machine:", tierAt.map((t) => t.toFixed(1)).join(", "), "| all maxed:", doneAt.toFixed(1),
+      "| unlocked", g.collected(), "| lifetime", g.stats.lifetimePoints, "| best bubble", g.stats.bestBubble);
+    expect(tierAt[1]).toBeGreaterThan(0.4);
+    expect(tierAt[1]).toBeLessThan(4);
+    expect(tierAt[TIERS.length - 1]).toBeGreaterThan(25);
+    expect(tierAt[TIERS.length - 1]).toBeLessThan(75);
+  }, 300_000);
+});

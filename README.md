@@ -1,6 +1,6 @@
 # Popfinity
 
-An incremental bubble-popping game. A llama in a bowler hat blows bubbles; you pop one, and its shockwave pops its neighbours of the same colour, and theirs, and so on. Spend the points on a bigger machine, bubble effects and hoops.
+An incremental bubble-popping game. A llama in a bowler hat blows bubbles in from the left; a breeze carries them to a spike wall on the right, which always pops them. The longer a bubble lives, the more it pays, so you lay out fans, planks, whirlpools, portals and hoops to send bubbles the long way round, and spend pins to set off chains of your own.
 
 Hand-drawn rubber-hose cartoon look. The llama and the style sheet are drawn with [klad](https://github.com/klad-app/klad); bubbles, hoops and the machine are drawn in code to match.
 
@@ -18,54 +18,63 @@ Add `?debug` to the address for a frame-rate readout.
 
 ## How to play
 
-- **Pop.** Click or tap a bubble. On touch, hold to see how far its wave reaches and lift to pop; slide off to cancel.
 - **Blow.** Press **Blow bubbles** for a new batch, up to the machine's capacity. Nothing refills by itself.
+- **The breeze and the wall.** Every bubble drifts right and pops at the spike wall. Its points grow with its age (ripe bubbles glow), and the breeze pushes an old bubble harder, so every path ends.
+- **Pins.** Click or tap a bubble to pop it yourself; that costs a pin, and pins grow back. On touch, hold to see how far the wave reaches and lift to pop; slide off to cancel.
+- **Chains.** A pop sends a wave that pops neighbours of the same colour. Pops close together in time build one chain and a multiplier.
+- **Gadgets.** Fan, bumper, plank, cactus, whirlpool, sun lamp, cold patch, portal. Drag them anywhere; tap a fan or plank to turn it. The machine sets how many can be out at once; the rest are put away in the shop.
+- **Hoops.** Twelve of them, upright across the breeze. A bubble that flies through is changed while the hoop has charges; charges refill each time you blow. Tap the paint hoop to change its colour.
+- **Power bubbles** have the shape of their power: gem (x15), star (x4), bomb (bigger wave), bolt (jumps to three), heart (ripens what is in reach), twin (pops into two), alarm clock (ripens three times as fast), horseshoe magnet (drags its colour along), ghost (passes the wall once), and the striped rainbow (pops every colour).
 - **Pressure.** Low pressure blows fewer, larger bubbles; high pressure more, smaller ones.
-- **Shop.** Machine tiers, bubble effects and hoops. Open only while the bubbles are at rest.
-- **Hoops.** Drag them around the arena. A bubble that passes through is changed while the hoop has charges; charges refill each time you blow. Tap a paint hoop to change its colour.
+- **Shop.** Five machines to buy and 45 other things: 10 bubble types, 11 gadgets, 12 hoops and 12 boosts. 50 unlockables in all; the count is in the top bar.
+- **Tutorial.** A new player starts in a practice round of eight steps, in a sandbox that is never saved. Any step can be skipped, and Settings has **Play tutorial** to run it again.
 - **Keys.** Arrow keys choose a bubble, Enter or Space pops it, B blows, S opens the shop, M mutes.
 
 ### Rules that never bend
 
+- A bubble that reaches the right side pops. Only a ghost passes, and only once.
+- No bubble lives past 70 seconds: whirlpool time and portal trips are limited per bubble.
 - A wave from an ordinary bubble pops only bubbles of exactly its colour. It never pops a rainbow.
 - A rainbow bubble's wave pops every colour in reach.
 - Bombs and echoes obey the same colour rule. Lightning is not a wave: it jumps to three bubbles of any colour.
-- Every bubble pops once, pays once and sounds once. A cascade always ends, and you start every one.
+- Every bubble pops once, pays once and sounds once.
 
 ## Layout
 
 ```
 src/config/       every tunable number
-src/game/         state machine, physics, cascade queue, hoops, shop (no DOM)
+src/game/         physics, breeze, gadgets, chain queue, unlocks (no DOM)
 src/machine/      where the arena, llama, machine and nozzles sit
-src/rendering/    canvas drawing: bubbles, machine, hoops, effects
+src/rendering/    canvas drawing: shaped bubbles, machine, gadgets, effects
+src/tutorial/     the practice round's steps
 src/audio/        sample loading, shuffle bag, voice cap, mixer
 src/ui/           HUD, controls, shop, settings
 src/persistence/  save format and repair
-tests/            rule tests and the pacing bot
+tests/            rule tests, the tutorial run-through and the pacing bot
 art/              klad generators and drawings (art/build.sh rebuilds them)
 public/           pop samples, the llama's sprites, the font
 ```
 
 ## Status against the specification
 
-Done: six-bubble start, manual pops only, strict colour waves, finite cascades, pending bubbles that swell and look worried, six machine tiers with their nozzles, pressure, shop, precision, lightning, bombs, bonus, gold, rainbow, echo, magnetism, tank capacity, frenzy spent on the next cascade, hoops, recorded pops with a shuffle bag and limiter, save and reset, keyboard and touch, reduced motion, tab pause.
+The game has moved on from the specification's "pop one, watch the cascade" loop to a flow game: bubbles cross the arena, the right wall always pops them, and age is value. Kept from the specification: strict colour waves, six machines with their nozzles, pressure, precision, lightning, bombs, bonus, gold, rainbow, echo, magnetism, tank capacity, frenzy, recorded pops with a shuffle bag and limiter, save and reset, keyboard and touch, reduced motion, tab pause.
 
-Not yet: giantism, prism, contagion, compression, compound rewards, last stand, rainbow catalyst, the machine modules table, drawn (rather than coded) machine art, more llama poses.
+Not done: giantism, prism, contagion, compression, compound rewards, last stand, rainbow catalyst, drawn (rather than coded) machine and gadget art, more llama poses.
 
 ## Balance decisions
 
-- **Machine tier costs** are 8, 140, 1,100, 8,000 and 55,000. With the specification's reference costs (8, 55, 240, 1,100, 5,500) the pacing bot finished the whole machine in about three minutes. With these it reaches tier 3 at about 3 minutes, tier 4 at about 9 and tier 6 at about 13. A person is slower than the bot; treat the numbers as a first pass.
-- **Upgrade prices** scale by 2.1 per level (reference 1.65), for the same reason.
-- **Colour runs.** Each nozzle blows runs of two to four bubbles of one colour that fly together, and the first six bubbles sit in two groups of three. Fully random colours gave almost no chains at six to eighteen bubbles.
-- **Wave reach** is 88 px past the bubble's edge before upgrades, and shockwave adds 11% per level, capped at eight levels.
-- **Frenzy** is armed at 100 heat and spent on the next cascade you start: double points and 25% more reach. Heat does not decay, so shopping costs nothing.
-- **Hoops** have charges per batch so one hoop cannot convert a whole late-game batch. Slots grow with the machine: 1, 2, 2, 3, 3, 4.
-- **Rainbow** is the late-game jackpot: in a dense arena one rainbow can clear most of the screen. Its chance stays at 1.2%.
+- **Ripening.** A bubble is worth 1 + 0.25 x its age in seconds, up to x12 (x42 with Patience). A plain crossing takes about nine seconds.
+- **Every loop ends.** The breeze grows 4% stronger per second a bubble has lived; a bubble gets nine seconds of whirlpool and two portal trips in its life; at 70 seconds it pops where it is.
+- **Pins** (three, one back every 2.5 seconds) keep the player's own pops a choice: the wall does the bulk of the popping.
+- **Prices** rise with the machine a thing arrives with (x1.5, x4, x14, x35, x90, x200 on the base price), and levels cost x2.1 each. Machines cost 60, 2,500, 60,000, 500,000 and 6,000,000.
+- **Pacing.** A bot that blows whenever it can, pins the best cluster, buys the cheapest thing and never moves a gadget reaches the machines at about 0.5, 3, 9, 24 and 61 minutes. A player who builds paths earns more per bubble; a player who idles earns nothing. First pass: not tuned with people.
+- **Colour runs.** Each nozzle blows runs of two to four bubbles of one colour that fly together, so a batch has groups to aim at.
+- **Hoops** have charges per batch so one hoop cannot convert a whole late batch.
+- **Old saves** (version 1) keep their points, machine and statistics; their upgrades and hoops belonged to the old rules and are dropped.
 
 ## Measurements
 
-Headless Chromium without a GPU, 1440 x 860: 60 fps with 300 bubbles drifting; a 300-bubble cascade completes without a crash at about 19 ms a frame on average and 33 ms at worst. The simulation alone takes about 0.46 ms a step at 300 bubbles. Not yet measured on a real phone.
+Headless Chromium without a GPU, 1280 x 760: 60 fps with 150 bubbles and twelve gadgets out. Not measured on a real phone, and the 300-bubble worst case has not been re-measured since the rules changed.
 
 ## Credits and licences
 

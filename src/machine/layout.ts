@@ -27,6 +27,8 @@ export interface Layout {
   /** The strip the machine is built in. */
   machine: Rect;
   floorY: number;
+  /** The spike wall down the arena's right side. */
+  spikes: Rect;
 }
 
 export function computeLayout(aspect: number, tier: number): Layout {
@@ -41,8 +43,8 @@ export function computeLayout(aspect: number, tier: number): Layout {
 
   const machine: Rect = { x: wand.x + 26, y: h - 226, w: w - wand.x - 26 - 14, h: 226 - 22 };
   const arena: Arena = portrait
-    ? { x: 12, y: 12, w: w - 24, h: llama.y - 4 }
-    : { x: wand.x + 14, y: 12, w: w - wand.x - 14 - 14, h: machine.y - 26 };
+    ? { x: 12, y: 12, w: w - 24 - 26, h: llama.y - 4 }
+    : { x: wand.x + 14, y: 12, w: w - wand.x - 14 - 44, h: machine.y - 26 };
 
   let nozzles: Nozzle[];
   const count = TIERS[tier].nozzles;
@@ -53,15 +55,16 @@ export function computeLayout(aspect: number, tier: number): Layout {
     nozzles = [{ x: wand.x + 18, y: wand.y, dx, dy }];
   } else {
     nozzles = [];
+    // the nozzles sit at the upwind end and lean with the breeze
     const x0 = machine.x + 70;
-    const x1 = machine.x + machine.w - 50;
+    const x1 = machine.x + Math.max(130, machine.w * (portrait ? 0.55 : 0.36));
     for (let i = 0; i < count; i++) {
-      const t = count === 1 ? 0.5 : i / (count - 1);
-      // fan the outer nozzles a little so a batch spreads
-      const lean = (t - 0.5) * 0.5;
+      const t = count === 1 ? 0.3 : i / (count - 1);
+      const lean = 0.25 + t * 0.5;
       const len = Math.hypot(lean, 1);
       nozzles.push({ x: x0 + (x1 - x0) * t, y: machine.y - 4, dx: lean / len, dy: -1 / len });
     }
   }
-  return { w, h, portrait, arena, nozzles, llama, wand, machine, floorY };
+  const spikes: Rect = { x: arena.x + arena.w, y: arena.y - 12, w: w - arena.x - arena.w, h: arena.h + 24 };
+  return { w, h, portrait, arena, nozzles, llama, wand, machine, floorY, spikes };
 }

@@ -13,6 +13,8 @@
         <div class="stat" title="Points to spend"><span class="label">Points</span><span id="wallet" class="value">0</span></div>
         <div class="stat" title="Bubbles popped in all"><span class="label">Popped</span><span id="pops" class="value">0</span></div>
         <div class="stat" title="Longest chain"><span class="label">Best chain</span><span id="best" class="value">0</span></div>
+        <div class="stat" id="pin-stat" title="Pins: each pop of your own costs one. They grow back."><span class="label">Pins</span><span id="pins" role="img"></span></div>
+        <div class="stat" title="Things unlocked"><span class="label">Unlocked</span><span id="collected" class="value">0 / 50</span></div>
         <div id="heat" title="Heat: fill it for a frenzy on your next pop">
           <div id="heat-fill"></div><span id="heat-label">Heat</span>
         </div>
@@ -20,9 +22,17 @@
       </header>
 
       <main id="stage">
-        <canvas id="game" tabindex="0" aria-label="Bubble arena. Arrow keys choose a bubble, Enter pops it, B blows a batch."></canvas>
+        <canvas id="game" tabindex="0" aria-label="Bubble arena. Arrow keys choose a bubble, Enter pops it with a pin, B blows a batch, S opens the shop."></canvas>
         <div id="hint" role="status" aria-live="polite"></div>
         <div id="result" aria-live="polite"></div>
+        <section id="tutor" hidden aria-live="polite" aria-label="Tutorial">
+          <b id="tutor-step"></b>
+          <p id="tutor-text"></p>
+          <div class="acts">
+            <button id="tutor-end" class="btn small">End tutorial</button>
+            <button id="tutor-next" class="btn small">Skip step</button>
+          </div>
+        </section>
         <div id="debug" hidden></div>
       </main>
 
@@ -44,8 +54,10 @@
         <div id="shop-head">
           <div class="tabs" role="tablist">
             <button class="tab" data-tab="machine" role="tab">Machine</button>
-            <button class="tab" data-tab="effects" role="tab">Bubble effects</button>
+            <button class="tab" data-tab="types" role="tab">Bubbles</button>
+            <button class="tab" data-tab="gadgets" role="tab">Gadgets</button>
             <button class="tab" data-tab="hoops" role="tab">Hoops</button>
+            <button class="tab" data-tab="boosts" role="tab">Boosts</button>
           </div>
           <button id="close-shop" class="btn small" aria-label="Close shop">✕</button>
         </div>
@@ -61,15 +73,21 @@
         <details>
           <summary>What the bubbles do</summary>
           <ul id="legend">
+            <li><b>The breeze.</b> Bubbles drift right to the spike wall, which always pops them. The longer one lives, the more it pays: ripe bubbles glow.</li>
             <li><b>Colours.</b> A pop sends a wave that pops only bubbles of its own colour.</li>
             <li><b>Rainbow (striped).</b> Its wave pops every colour. Ordinary waves never pop it.</li>
-            <li><b>Crown.</b> Gold: pays ×15.</li>
-            <li><b>Fuse.</b> Bomb: a much bigger wave, still its own colour only.</li>
-            <li><b>Bolt.</b> Lightning: jumps to three other bubbles of any colour.</li>
-            <li><b>Star eyes.</b> Bonus: pays ×4.</li>
-            <li><b>Hoops.</b> Drag them. Bubbles that pass through are changed, while the hoop has charges.</li>
+            <li><b>Gem.</b> Pays ×15. <b>Star.</b> Pays ×4.</li>
+            <li><b>Bomb.</b> A much bigger wave, still its own colour only.</li>
+            <li><b>Bolt.</b> Jumps to three other bubbles of any colour.</li>
+            <li><b>Heart.</b> Its pop ripens every bubble in reach.</li>
+            <li><b>Twin.</b> Pops into two plain bubbles.</li>
+            <li><b>Clock.</b> Ripens three times as fast.</li>
+            <li><b>Magnet.</b> Drags its own colour along.</li>
+            <li><b>Ghost.</b> Passes the spike wall once and comes round again.</li>
+            <li><b>Gadgets and hoops.</b> Drag them; tap a fan or plank to turn it, a paint hoop to recolour it.</li>
           </ul>
         </details>
+        <div class="row"><span>Learn the game again in a practice round</span><button id="play-tutorial" class="btn small">Play tutorial</button></div>
         <div class="row end">
           <button id="reset" class="btn small danger">Reset progress</button>
           <button id="close-settings" class="btn small">Done</button>
