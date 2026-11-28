@@ -16,6 +16,10 @@ export interface UiHooks {
   /** The simulation stops while settings are open. */
   onPause(paused: boolean): void;
   onTutorial(action: "start" | "next" | "end"): void;
+  /** Play pressed on the menu. */
+  onPlay(): void;
+  /** What the menu says about the saved game; empty when there is none. */
+  menuNote(): string;
 }
 
 type Tab = "machine" | UnlockGroup;
@@ -26,6 +30,17 @@ export interface TutorView {
   text: string;
   nudge?: "blow" | "shop";
   last: boolean;
+}
+
+/** Soap bubbles drifting up behind a page: cut from the same klad sheet as the game's own. */
+function floatBubbles(box: HTMLElement): void {
+  for (let i = 0; i < 14; i++) {
+    const b = document.createElement("i");
+    const size = 36 + ((i * 53) % 90);
+    b.style.cssText = `left:${(i * 37 + 5) % 96}%;width:${size}px;height:${size}px;background-position:${-((i * 3) % 7) * size}px 0;`
+      + `background-size:${size * 7}px ${size}px;animation-duration:${9 + ((i * 7) % 11)}s;animation-delay:${-((i * 29) % 17)}s;--sway:${(i % 2 ? 1 : -1) * (12 + (i % 5) * 6)}px`;
+    box.appendChild(b);
+  }
 }
 
 /** The HUD, the controls, the shop and the settings: everything that is not the canvas. */
@@ -60,14 +75,23 @@ export class Ui {
     $("tutor-next").addEventListener("click", () => hooks.onTutorial(this.tutor?.last ? "end" : "next"));
     $("tutor-end").addEventListener("click", () => hooks.onTutorial("end"));
 
-    const dialog = $<HTMLDialogElement>("settings");
-    $("open-settings").addEventListener("click", () => {
-      this.fillSettings();
-      dialog.showModal();
-      hooks.onPause(true);
-    });
+    const dialog = { close: () => this.page("settings", false) };
+    $("open-settings").addEventListener("click", () => this.openSettings());
     $("close-settings").addEventListener("click", () => dialog.close());
-    dialog.addEventListener("close", () => hooks.onPause(false));
+    $("to-menu").addEventListener("click", () => {
+      dialog.close();
+      this.openMenu();
+    });
+    $("menu-settings").addEventListener("click", () => this.openSettings());
+    $("menu-play").addEventListener("click", () => {
+      this.page("menu", false);
+      hooks.onPlay();
+    });
+    $("menu-tutorial").addEventListener("click", () => {
+      this.page("menu", false);
+      hooks.onTutorial("start");
+    });
+    for (const box of document.querySelectorAll<HTMLElement>(".page .float")) floatBubbles(box);
     const changed = () => {
       this.settings.volume = Number($<HTMLInputElement>("volume").value) / 100;
       this.settings.muted = $<HTMLInputElement>("muted").checked;
@@ -78,6 +102,7 @@ export class Ui {
     for (const id of ["volume", "muted", "reduced", "haptics"]) $(id).addEventListener("input", changed);
     $("play-tutorial").addEventListener("click", () => {
       dialog.close();
+      this.page("menu", false);
       hooks.onTutorial("start");
     });
     // asked twice in the page itself: some hosts never show a browser confirm box
@@ -93,6 +118,41 @@ export class Ui {
       reset.textContent = "Tap again to erase everything";
       window.setTimeout(() => { reset.textContent = "Reset progress"; }, 4000);
     });
+  }
+
+  /** Show or hide one of the pages that cover the game; the game stands still under them. */
+  private page(id: "menu" | "settings", open: boolean): void {
+    $(id).hidden = !open;
+    this.hooks.onPause(this.covered());
+  }
+
+  /** True while the menu or the settings cover the game. */
+  covered(): boolean {
+    return !$("menu").hidden || !$("settings").hidden;
+  }
+
+  settingsOpen(): boolean {
+    return !$("settings").hidden;
+  }
+
+  openSettings(): void {
+    this.fillSettings();
+    this.page("settings", true);
+  }
+
+  closeSettings(): void {
+    this.page("settings", false);
+  }
+
+  openMenu(): void {
+    const note = this.hooks.menuNote();
+    $("menu-play").textContent = note ? "Continue" : "Play";
+    $("menu-note").textContent = note;
+    this.page("menu", true);
+  }
+
+  closeMenu(): void {
+    this.page("menu", false);
   }
 
   private fillSettings(): void {

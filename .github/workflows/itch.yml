@@ -1,0 +1,58 @@
+# Builds the game and pushes it to itch.io with butler.
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   ITCH_KEY  an itch.io API key (https://itch.io/user/settings/api-keys)
+#   ITCH_URL  the game's page, https://<user>.itch.io/<game>, or just <user>/<game>
+name: Deploy to itch.io
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: itch
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+      - name: Install butler
+        run: |
+          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/butler"
+          "$RUNNER_TEMP/butler/butler" -V
+
+      - name: Push the build
+        env:
+          BUTLER_API_KEY: ${{ secrets.ITCH_KEY }}
+          ITCH_URL: ${{ secrets.ITCH_URL }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ] || [ -z "$ITCH_URL" ]; then
+            echo "::error::Set the ITCH_KEY and ITCH_URL repository secrets."
+            exit 1
+          fi
+          # https://user.itch.io/game  ->  user/game
+          target="${ITCH_URL#*://}"
+          target="${target%/}"
+          case "$target" in
+            *.itch.io/*) target="${target%%.itch.io/*}/${target#*.itch.io/}" ;;
+          esac
+          target="${target%%\?*}"
+          "$RUNNER_TEMP/butler/butler" push dist "$target:html5" --userversion "${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"

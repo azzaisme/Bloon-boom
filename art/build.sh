@@ -26,3 +26,6 @@ read -r tw th < <(python3 sprites.py size)
 klad new things.klad --width "$tw" --height "$th" >/dev/null
 python3 sprites.py things ../src/rendering/sprites.json | klad apply things.klad >/dev/null 2>&1
 klad export things.klad -o ../public/sprites/things.png
+
+# Small cuts for the menu page and the page icon (needs Pillow).
+python3 menu.py ../public/sprites/bubbles.png ../public

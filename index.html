@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#13142a" />
     <title>Popfinity</title>
+    <link rel="icon" type="image/png" href="/icon.png" />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
   <body>
@@ -60,36 +61,61 @@
         <div id="shop-list"></div>
       </aside>
 
-      <dialog id="settings">
-        <h2>Settings</h2>
-        <label class="row">Volume <input id="volume" type="range" min="0" max="100" /></label>
-        <label class="row">Mute <input id="muted" type="checkbox" /></label>
-        <label class="row">Reduced motion <input id="reduced" type="checkbox" /></label>
-        <label class="row">Vibration <input id="haptics" type="checkbox" /></label>
-        <details>
-          <summary>What the bubbles do</summary>
-          <ul id="legend">
-            <li><b>The breeze.</b> Bubbles drift right to the spike wall, which always pops them. The longer one lives, the more it pays: ripe bubbles glow.</li>
-            <li><b>Coins.</b> Every pop drops a coin. Sweep the pointer or a finger along the floor to pick them up, or press C. Only collected coins can be spent.</li>
-            <li><b>Colours.</b> Bubbles start clear. Blue, green, purple, orange and pink are unlocked in turn, each paying double the one before. A pop sends a wave that pops only bubbles of its own colour.</li>
-            <li><b>Rainbow (striped).</b> Its wave pops every colour. Ordinary waves never pop it.</li>
-            <li><b>Gem.</b> Pays ×15. <b>Star.</b> Pays ×4.</li>
-            <li><b>Bomb.</b> A much bigger wave, still its own colour only.</li>
-            <li><b>Bolt.</b> Jumps to three other bubbles of any colour.</li>
-            <li><b>Heart.</b> Its pop ripens every bubble in reach.</li>
-            <li><b>Twin.</b> Pops into two plain bubbles.</li>
-            <li><b>Clock.</b> Ripens three times as fast.</li>
-            <li><b>Magnet.</b> Drags its own colour along.</li>
-            <li><b>Ghost.</b> Passes the spike wall once and comes round again.</li>
-            <li><b>Gadgets and hoops.</b> Drag them; tap a fan or plank to turn it, a paint hoop to recolour it.</li>
-          </ul>
-        </details>
-        <div class="row"><span>Learn the game again in a practice round</span><button id="play-tutorial" class="btn small">Play tutorial</button></div>
-        <div class="row end">
-          <button id="reset" class="btn small danger">Reset progress</button>
-          <button id="close-settings" class="btn small">Done</button>
+      <section id="settings" class="page" hidden aria-label="Settings">
+        <div class="float" aria-hidden="true"></div>
+        <div class="sheet">
+          <h2 class="title">Settings</h2>
+          <div class="cards">
+            <div class="card">
+              <label class="row">Volume <input id="volume" type="range" min="0" max="100" /></label>
+              <label class="row">Mute <input id="muted" type="checkbox" class="switch" /></label>
+              <label class="row">Reduced motion <input id="reduced" type="checkbox" class="switch" /></label>
+              <label class="row">Vibration <input id="haptics" type="checkbox" class="switch" /></label>
+              <div class="row"><span>Practice round</span><button id="play-tutorial" class="btn small">Play tutorial</button></div>
+              <div class="row"><span>Start over</span><button id="reset" class="btn small danger">Reset progress</button></div>
+            </div>
+            <div class="card guide">
+              <h3>What the bubbles do</h3>
+              <ul id="legend">
+                <li><b>The breeze.</b> Bubbles drift right to the spike wall, which always pops them. The longer one lives, the more it pays: ripe bubbles glow.</li>
+                <li><b>Coins.</b> Every pop drops a coin. Sweep the pointer or a finger along the floor to pick them up, or press C. Only collected coins can be spent.</li>
+                <li><b>Colours.</b> Bubbles start clear. Blue, green, purple, orange and pink are unlocked in turn, each paying double the one before. A pop sends a wave that pops only bubbles of its own colour.</li>
+                <li><b>Rainbow (striped).</b> Its wave pops every colour. Ordinary waves never pop it.</li>
+                <li><b>Gem.</b> Pays ×15. <b>Star.</b> Pays ×4.</li>
+                <li><b>Bomb.</b> A much bigger wave, still its own colour only.</li>
+                <li><b>Bolt.</b> Jumps to three other bubbles of any colour.</li>
+                <li><b>Heart.</b> Its pop ripens every bubble in reach.</li>
+                <li><b>Twin.</b> Pops into two plain bubbles.</li>
+                <li><b>Clock.</b> Ripens three times as fast.</li>
+                <li><b>Magnet.</b> Drags its own colour along.</li>
+                <li><b>Ghost.</b> Passes the spike wall once and comes round again.</li>
+                <li><b>Gadgets and hoops.</b> Drag them; tap a fan or plank to turn it, a paint hoop to recolour it.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="acts">
+            <button id="to-menu" class="btn">Main menu</button>
+            <button id="close-settings" class="btn big">Done</button>
+          </div>
         </div>
-      </dialog>
+      </section>
+
+      <section id="menu" class="page" aria-label="Main menu">
+        <div class="float" aria-hidden="true"></div>
+        <div class="menu-body">
+          <div class="menu-llama" aria-hidden="true"></div>
+          <div class="menu-main">
+            <h1 class="logo" aria-label="Popfinity"><span>P</span><i class="o" aria-hidden="true"></i><span>P</span><span>F</span><span>I</span><span>N</span><span>I</span><span>T</span><span>Y</span></h1>
+            <p class="tag">Blow bubbles. Let them ripen. Pop the lot.</p>
+            <div class="acts">
+              <button id="menu-play" class="btn big">Play</button>
+              <button id="menu-tutorial" class="btn">Tutorial</button>
+              <button id="menu-settings" class="btn">Settings</button>
+            </div>
+            <p id="menu-note" class="note"></p>
+          </div>
+        </div>
+      </section>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

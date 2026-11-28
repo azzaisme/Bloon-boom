@@ -85,3 +85,15 @@ Headless Chromium without a GPU, 1280 x 760: 60 fps with 150 bubbles and twelve 
 - Pop recordings: supplied by the project owner (`public/audio`). Their redistribution licence has not been verified; check it before publishing.
 - Font: Bangers, SIL Open Font License 1.1 (`public/fonts`).
 - klad is source-available software used to make the drawings; it is not part of the game.
+
+## Menu and settings
+
+The game opens on a menu (Play or Continue, Tutorial, Settings). The gear in the top bar opens the settings page, which also leads back to the menu. Both pages pause the game. `?play` in the address skips the menu.
+
+## itch.io
+
+`.github/workflows/itch.yml` tests, builds and pushes `dist/` to itch.io with butler on every push to `main`, or by hand from the Actions tab. It needs two repository secrets: `ITCH_KEY` (an itch.io API key) and `ITCH_URL` (the page address, `https://<user>.itch.io/<game>`, or `<user>/<game>`). The build goes to the `html5` channel.
+
+On the itch page: kind of project "HTML", tick "This file will be played in the browser" on the uploaded build, viewport 1280 x 720, and switch on the fullscreen button and "Mobile friendly" (landscape).
+
+Art for the page is in `itch/`: `cover.png` (630 x 500, with a 2x copy), `banner.png` (1920 x 480) and four screenshots. It is put together from the game's own klad drawings by `art/itch/art.html`; `node art/itch/render.cjs` renders it again (needs Playwright and a running `npm run preview`).

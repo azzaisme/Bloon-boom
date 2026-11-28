@@ -1,4 +1,4 @@
-import { BUBBLE } from "./config/balance";
+import { BUBBLE, TIERS, UNLOCK_TOTAL } from "./config/balance";
 import { PopAudio } from "./audio/audio";
 import { Game, MILESTONES } from "./game/game";
 import type { Bubble, Gadget, Settings } from "./game/types";
@@ -6,7 +6,7 @@ import { computeLayout } from "./machine/layout";
 import { clearSave, DEFAULT_SETTINGS, readSave, writeSave } from "./persistence/save";
 import { View } from "./rendering/view";
 import { Tutorial, TUTOR_STEPS } from "./tutorial/tutorial";
-import { Ui } from "./ui/ui";
+import { fmt, Ui } from "./ui/ui";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const view = new View(canvas);
@@ -112,6 +112,15 @@ const ui = new Ui(game, settings, {
   onPause(p) {
     paused = p;
   },
+  onPlay() {
+    void audio.unlock();
+    // a new player learns in the sandbox first; it can be ended at once
+    if (!tutorialDone && !tutorial) startTutorial();
+  },
+  menuNote() {
+    if (!tutorialDone && real.stats.lifetimePops === 0) return "";
+    return `${TIERS[real.tier].name} · ${real.collected()} of ${UNLOCK_TOTAL} unlocked · ${fmt(real.wallet)} points`;
+  },
   onTutorial(action) {
     if (action === "start") startTutorial();
     else if (action === "end") endTutorial();
@@ -132,8 +141,13 @@ function start(): void {
     relayout(true); // the machine decides the nozzles
   }
   applySettings();
-  // a new player learns in the sandbox first; it can be ended at once
-  if (!tutorialDone && !new URLSearchParams(location.search).has("notutorial")) startTutorial();
+  const query = new URLSearchParams(location.search);
+  if (query.has("notutorial")) tutorialDone = true;
+  // ?play goes straight to the game, past the menu
+  if (query.has("play")) {
+    ui.closeMenu();
+    if (!tutorialDone) startTutorial();
+  } else ui.openMenu();
 }
 
 /** True while the blow button or the B key is held: bubbles stream out until it is let go or the machine is full. */
@@ -273,8 +287,9 @@ function nearestInDirection(dx: number, dy: number): Bubble | undefined {
 
 window.addEventListener("keydown", (e) => {
   const tag = (e.target as HTMLElement).tagName;
-  if (tag === "INPUT" || tag === "BUTTON" || (document.getElementById("settings") as HTMLDialogElement).open) {
-    if (e.key === "Escape" && ui.shopOpen()) ui.toggleShop(false);
+  if (tag === "INPUT" || tag === "BUTTON" || ui.covered()) {
+    if (e.key === "Escape" && ui.settingsOpen()) ui.closeSettings();
+    else if (e.key === "Escape" && ui.shopOpen()) ui.toggleShop(false);
     return;
   }
   const dir: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -314,6 +329,12 @@ let coinAt = 0;
 function frame(now: number): void {
   const dt = Math.min(0.1, (now - lastFrame) / 1000);
   lastFrame = now;
+  if (ui.covered()) {
+    // a page covers the game: nothing moves and nothing needs painting
+    if (holding) hold(false);
+    requestAnimationFrame(frame);
+    return;
+  }
   if (!paused) {
     if (holding && !game.producing) blow();
     game.step(dt);
