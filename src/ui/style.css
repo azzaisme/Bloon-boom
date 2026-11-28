@@ -67,7 +67,10 @@ html, body {
 .label { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .value { font-family: "Bangers", "Arial Black", sans-serif; font-size: 24px; letter-spacing: 0.04em; line-height: 1.05; }
 #wallet { color: var(--yellow); }
-#floor { color: var(--yellow); text-transform: none; letter-spacing: 0; margin-left: 4px; }
+/* a fixed width: coins landing on the floor must never push the rest of the bar about */
+#points-stat { flex: 0 0 176px; width: 176px; min-width: 0; overflow: hidden; }
+#points-stat .label { display: flex; justify-content: space-between; gap: 6px; }
+#floor { color: var(--yellow); text-transform: none; letter-spacing: 0; }
 
 #heat {
   position: relative;
@@ -316,6 +319,7 @@ input[type="range"]::-moz-range-thumb {
 body.compact #hud { padding: 4px 16px; gap: 8px; }
 body.compact .stat { min-width: 0; padding: 0 8px 1px; border-width: 2px; box-shadow: 0 2px 0 var(--ink); }
 body.compact .label { font-size: 9px; }
+body.compact #points-stat { flex-basis: 132px; width: 132px; }
 body.compact .value { font-size: 17px; }
 body.compact #pins { height: 18px; }
 body.compact .pin { width: 12px; height: 12px; }

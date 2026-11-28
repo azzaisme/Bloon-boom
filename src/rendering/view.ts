@@ -176,7 +176,7 @@ export class View {
     const s = this.scale;
     const offX = (cw / s - L.w) / 2;
     // the backdrop never changes between layouts: painted once, copied each frame
-    const key = `${cw}|${ch}|${s}|${L.w}|${L.h}|${L.floorY}|${L.arena.x}|${L.arena.y}|${L.arena.w}|${L.arena.h}`;
+    const key = `${cw}|${ch}|${s}|${L.w}|${L.h}|${L.floorY}|${L.ground}|${L.arena.x}|${L.arena.y}|${L.arena.w}|${L.arena.h}`;
     if (key !== this.backKey) {
       this.backKey = key;
       this.back.width = cw;
@@ -235,8 +235,9 @@ export class View {
     // the floor
     ctx.fillStyle = "#171a35";
     ctx.beginPath();
-    ctx.moveTo(-offX, L.floorY - 16);
-    ctx.quadraticCurveTo(L.w / 2, L.floorY - 34, L.w + offX, L.floorY - 16);
+    // the bank everything stands on: its top edge is the ground
+    ctx.moveTo(-offX, L.ground);
+    ctx.lineTo(L.w + offX, L.ground);
     ctx.lineTo(L.w + offX, L.h);
     ctx.lineTo(-offX, L.h);
     ctx.closePath();

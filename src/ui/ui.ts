@@ -260,7 +260,7 @@ export class Ui {
       const sweepNow = lying >= 6 || (lying > 0 && live === 0);
       hint.textContent = t ? "" : empty ? "No pins left: they grow back" : sweepNow ? `Sweep the floor: ${fmt(loose)} in coins` : live === 0 && !g.producing ? "Blow some bubbles" : "";
       hint.classList.toggle("nudge", !t && !empty && (sweepNow || live === 0));
-      $("floor").textContent = loose ? `+ ${fmt(loose)} on the floor` : "";
+      $("floor").textContent = loose ? `+${fmt(loose)}` : "";
     }
     if (this.shopOpen()) this.renderShop();
   }

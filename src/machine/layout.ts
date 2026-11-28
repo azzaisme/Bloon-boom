@@ -26,7 +26,10 @@ export interface Layout {
   wand: { x: number; y: number };
   /** The strip the machine is built in. */
   machine: Rect;
+  /** Where the machine stands, near the bottom edge. */
   floorY: number;
+  /** The ground: the floor of the arena, where coins land and the llama stands. */
+  ground: number;
   /** The spike wall down the arena's right side. */
   spikes: Rect;
 }
@@ -35,16 +38,20 @@ export function computeLayout(aspect: number, tier: number): Layout {
   const w = Math.round(WORLD_H * Math.max(0.45, Math.min(2.4, aspect)));
   const h = WORLD_H;
   const portrait = w < 820;
-  const floorY = h - 34;
+  const floorY = h - 18;
+  // One ground for everything: coins land on it and the llama stands on it.  With only the wand it lies low;
+  // a machine is built into the bank under it, so the first machine lifts it.
+  const ground = portrait ? h - 34 : h - (tier === 0 ? 64 : 184);
   const lh = portrait ? 250 : 390;
   const lw = (lh * LLAMA.w) / LLAMA.h;
-  const llama: Rect = { x: 4, y: floorY - (lh * LLAMA.footY) / LLAMA.h, w: lw, h: lh };
+  const llama: Rect = { x: 4, y: ground - (lh * LLAMA.footY) / LLAMA.h, w: lw, h: lh };
   const wand = { x: llama.x + (lw * LLAMA.wandX) / LLAMA.w, y: llama.y + (lh * LLAMA.wandY) / LLAMA.h };
 
-  const machine: Rect = { x: wand.x + 26, y: h - 226, w: w - wand.x - 26 - 14, h: 226 - 22 };
+  const machineY = portrait ? h - 226 : ground + 14;
+  const machine: Rect = { x: wand.x + 26, y: machineY, w: w - wand.x - 26 - 14, h: floorY - machineY };
   const arena: Arena = portrait
     ? { x: 12, y: 12, w: w - 24 - 26, h: llama.y - 4 }
-    : { x: wand.x + 14, y: 12, w: w - wand.x - 14 - 44, h: machine.y - 26 };
+    : { x: wand.x + 14, y: 12, w: w - wand.x - 14 - 44, h: ground - 12 };
 
   let nozzles: Nozzle[];
   const count = TIERS[tier].nozzles;
@@ -66,5 +73,5 @@ export function computeLayout(aspect: number, tier: number): Layout {
     }
   }
   const spikes: Rect = { x: arena.x + arena.w, y: arena.y - 12, w: w - arena.x - arena.w, h: arena.h + 24 };
-  return { w, h, portrait, arena, nozzles, llama, wand, machine, floorY, spikes };
+  return { w, h, portrait, arena, nozzles, llama, wand, machine, floorY, ground, spikes };
 }
