@@ -77,11 +77,18 @@ export class Ui {
       dialog.close();
       hooks.onTutorial("start");
     });
-    $("reset").addEventListener("click", () => {
-      if (confirm("Reset all progress? Points, machine and everything unlocked are lost.")) {
+    // asked twice in the page itself: some hosts never show a browser confirm box
+    const reset = $<HTMLButtonElement>("reset");
+    let armed = 0;
+    reset.addEventListener("click", () => {
+      if (performance.now() < armed) {
         dialog.close();
         hooks.onReset();
+        return;
       }
+      armed = performance.now() + 4000;
+      reset.textContent = "Tap again to erase everything";
+      window.setTimeout(() => { reset.textContent = "Reset progress"; }, 4000);
     });
   }
 
