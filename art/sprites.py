@@ -318,20 +318,22 @@ def fan_body(t):
 
 
 def dumb_body(t):
-    """The dumb fan: cross-eyed, tongue out, with its propeller for a nose."""
+    """The dumb fan's cage: a fan like the other one, in orange."""
     disc(0, 0, 32, "#ffb83d", t, 5.5)
     line(oval(0, 0, 25, 25, 30), t, 2.5, "#d98a1c")
+
+
+def dumb_face(t):
+    """Its face, drawn over the turning blades so it looks out from inside the fan."""
     # eyes of two sizes, looking at each other
-    fill(oval(-11, -12, 9, 11, 20), "#fffdf2", t)
-    fill(oval(11, -11, 6.5, 8, 18), "#fffdf2", t)
-    line(oval(-11, -12, 9, 11, 20), t, 2.4)
-    line(oval(11, -11, 6.5, 8, 18), t, 2.4)
-    fill(oval(-6.5, -10, 3.4, 4.4, 12), INK, t)
-    fill(oval(8.5, -9.5, 2.8, 3.6, 12), INK, t)
+    for x, y, rx, ry in ((-10, -9, 9.5, 11.5), (11, -8, 7, 8.5)):
+        blob(oval(x, y, rx, ry, 20), "#fffdf2", t, 3)
+    fill(oval(-5.5, -7, 3.6, 4.6, 12), INK, t)
+    fill(oval(8.5, -6.5, 3, 3.8, 12), INK, t)
     # a slack grin with the tongue hanging out of one side
-    line(arc(0, 9, 15, 0.25, math.pi - 0.25, 10), t, 3)
-    blob(oval(8, 22, 5, 7, 14), "#ff6a9c", t, 2.6)
-    line([(8, 18), (8, 25)], t, 1.8, "#c93f6f")
+    line(arc(0, 6, 15, 0.3, math.pi - 0.3, 10), t, 3.4)
+    blob(oval(7, 20, 5, 7, 14), "#ff6a9c", t, 2.8)
+    line([(7, 16), (7, 23)], t, 1.8, "#c93f6f")
 
 
 def fan_blades(t):
@@ -829,7 +831,7 @@ def things():
     for level in range(5):
         out += [(f"spike-{level}-0", 40, 48, 2, spike(level, 0)), (f"spike-{level}-1", 40, 48, 2, spike(level, 1)),
                 (f"wall-{level}", 38, 126, 2, wall(level))]
-    out += [("fan-body", 76, 76, 2, fan_body), ("dumb-body", 76, 76, 2, dumb_body), ("fan-blades", 60, 60, 2, fan_blades), ("fan-arrow", 30, 36, 2, fan_arrow),
+    out += [("fan-body", 76, 76, 2, fan_body), ("dumb-body", 76, 76, 2, dumb_body), ("dumb-face", 60, 66, 2, dumb_face), ("fan-blades", 60, 60, 2, fan_blades), ("fan-arrow", 30, 36, 2, fan_arrow),
             ("bumper", 80, 80, 2, bumper(False)), ("bumper-lit", 80, 80, 2, bumper(True)), ("plank", 184, 30, 2, plank),
             ("zone-vortex", 340, 340, 1, zone(165, "#8a6cc91c", "#a877f288")), ("vortex-swirl", 320, 320, 1, vortex_swirl),
             ("vortex-core", 38, 38, 2, vortex_core),

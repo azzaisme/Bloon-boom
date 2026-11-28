@@ -634,8 +634,10 @@ export class View {
         ctx.restore();
         // its head lolls the way it swings
         const loll = Math.sin(aim - g.angle) * 0.35;
-        A.draw(ctx, "dumb-body", 0, 0, { rot: loll });
-        A.draw(ctx, "fan-blades", 0, 3, { rot: t * 13, sx: 0.5, sy: 0.5 });
+        // the face sits inside the cage, seen through the whirring blades
+        A.draw(ctx, "dumb-body", 0, 0);
+        A.draw(ctx, "dumb-face", 0, 0, { rot: loll });
+        A.draw(ctx, "fan-blades", 0, 0, { rot: t * 14, alpha: 0.42 });
         break;
       }
       case "bumper":
