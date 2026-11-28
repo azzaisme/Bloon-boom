@@ -8,7 +8,7 @@ import { computeLayout } from "../src/machine/layout";
  * same-coloured neighbours, buys the cheapest thing on offer and leaves its
  * gadgets where they land.  A player who lays out paths does better.
  */
-function play(seed: number, minutes: number) {
+async function play(seed: number, minutes: number) {
   const g = new Game(seed);
   const lay = () => {
     const l = computeLayout(16 / 9, g.tier);
@@ -21,6 +21,8 @@ function play(seed: number, minutes: number) {
   for (let i = 0; i < steps; i++) {
     g.tick(1 / 60);
     g.fx.length = 0;
+    // let the test runner breathe once a simulated minute: a worker that never yields is reported as hung
+    if (i % 3600 === 0) await new Promise((done) => setTimeout(done, 0));
     if (i % 30 !== 0) continue;
     g.blow();
     g.collectAll();
@@ -56,9 +58,10 @@ function play(seed: number, minutes: number) {
 }
 
 describe("pacing", () => {
-  it("a plain bot reaches each machine at a sensible pace", () => {
+  it("a plain bot reaches each machine at a sensible pace", async () => {
     // luck swings a single run a lot (one early rainbow or gem), so judge the middle of several
-    const runs = [11, 12, 13, 14, 15].map((seed) => play(seed, 100));
+    const runs = [];
+    for (const seed of [11, 12, 13, 14, 15]) runs.push(await play(seed, 100));
     for (const r of runs) {
       console.log("minutes to each machine:", r.tierAt.map((t) => t.toFixed(1)).join(", "), "| unlocked", r.g.collected(), "| lifetime", r.g.stats.lifetimePoints);
     }
