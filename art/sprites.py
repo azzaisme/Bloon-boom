@@ -449,10 +449,21 @@ def horn(t):
     line([(4, -12), (26, -9)], t, 2.6, "#fff3a8")
 
 
+def mini(x, y, r, t, colour="#fffdf2"):
+    """A little soap bubble: a ring and a glint."""
+    line(oval(x, y, r, r, max(10, int(r * 1.6))) + oval(x, y, r, r, max(10, int(r * 1.6)))[:2], t, max(1.6, r * 0.22), colour)
+    if r >= 5:
+        line([(x - r * 0.45, y - r * 0.35), (x - r * 0.2, y - r * 0.55)], t, max(1.4, r * 0.2), "#ffffff")
+
+
 def nozzle(t):
-    blob(clockwise(dens([(-10, 14), (-19, -16), (19, -16), (10, 14)], 4)), "#e8c65a", t, 4.5)
-    blob(rrect(-23, -23, 46, 10, 4), "#fffdf2", t, 4.5)
-    line([(-9, -8), (-5, 8)], t, 2.4, "#fff3a8")
+    """A bubble wand's ring on a brass collar: plainly where the bubbles come out."""
+    blob(clockwise(dens([(-9, 20), (-13, 6), (13, 6), (9, 20)], 4)), "#e8c65a", t, 4.5)
+    ring = oval(0, -8, 15, 13, 26)
+    fill(ring, "#bfe9ffaa", t)
+    line(ring + ring[:2], t, 9)
+    line(ring + ring[:2], t, 4.5, "#fffdf2")
+    line([(-7, -13), (-2, -16)], t, 2.4, "#ffffff")
 
 
 def pipe(t):
@@ -469,59 +480,213 @@ def joint(t):
 SECTION = ["#d9503f", "#3f9bb0", "#8a6cc9", "#4fae7a", "#3a3f8f"]
 SECTION_D = ["#a8382c", "#2c7486", "#654a9e", "#368259", "#272a66"]
 SECTION_W = [400, 260, 260, 220, 170]
+SECTION_H = 150  # 38 above the body for chimneys and aerials, then a body 112 tall
+
+
+def plate(x, y, w, h, o, colour="#f4ead0"):
+    """A sign bolted to the machine: what this part does, as a picture."""
+    blob(rrect(x, y, w, h, 9), colour, o, 4.5)
 
 
 def section(i):
-    """One bolted-on part of the machine.  The body is 150 tall; 50 above it is for chimneys."""
+    """
+    One bolted-on part of the machine.  Each shows its job in the line that makes bubbles:
+    air, soap, wands, a pressure dome, and something stranger.
+    """
     w = SECTION_W[i]
 
     def draw(t):
-        o = t.at(-w / 2, -100)  # top left of the sprite
-        if i == 2:  # chimneys behind the body
-            for x in (w * 0.3, w * 0.62):
-                blob(rrect(x - 9, 14, 18, 44, 4), "#654a9e", o, 4.5)
-                blob(rrect(x - 14, 8, 28, 9, 4), "#fffdf2", o, 4.5)
-        body = rrect(5, 54, w - 10, 142, 14)
+        o = t.at(-w / 2, -SECTION_H / 2)  # top left of the sprite
+        if i == 2:  # chimneys behind the body, puffing bubbles
+            for x in (w * 0.2, w * 0.8):
+                blob(rrect(x - 9, 14, 18, 34, 4), SECTION_D[i], o, 4.5)
+                blob(rrect(x - 14, 9, 28, 9, 4), "#fffdf2", o, 4.5)
+            mini(w * 0.2 + 16, 6, 5, o)
+            mini(w * 0.8 - 17, 5, 6, o)
+        if i == 4:  # an aerial with a spark
+            line([(w / 2, 40), (w / 2, 16)], o, 7)
+            line([(w / 2, 40), (w / 2, 16)], o, 3, "#c9d2e3")
+            blob(star_pts(w / 2, 12, 11), "#ffe45c", o, 3.5)
+        body = rrect(5, 40, w - 10, 106, 14)
         fill(body, SECTION[i], o)
-        fill(rrect(8, 128, w - 16, 66, 12), SECTION_D[i], o)
+        fill(rrect(8, 98, w - 16, 46, 12), SECTION_D[i], o)
         ink(body, o, 5.5, closed=True)
-        for x, y in ((18, 67), (w - 18, 67), (18, 183), (w - 18, 183)):
-            disc(x, y, 3.2, shade(SECTION[i], 1.5), o, 2.4, 10)
-        if i == 0:  # bellows and a pressure gauge
-            blob(clockwise(dens([(40, 80), (100, 80), (88, 104), (100, 126), (88, 148), (100, 172), (40, 172), (52, 148),
-                                 (40, 126), (52, 104)], 3)), "#f4ead0", o, 5)
-            disc(w - 78, 125, 30, "#fffdf2", o, 5)
+        for x, y in ((17, 52), (w - 17, 52), (17, 134), (w - 17, 134)):
+            disc(x, y, 3, shade(SECTION[i], 1.5), o, 2.2, 10)
+
+        if i == 0:
+            # AIR: a caged fan blowing three gusts along the body into a gauge
+            cx, cy = 74, 93
+            disc(cx, cy, 40, "#2a2440", o, 5)
+            for k in range(3):
+                a = k * 2.094 + 0.4
+                tip = (cx + math.cos(a) * 31, cy + math.sin(a) * 31)
+                side = (cx + math.cos(a + 1.0) * 20, cy + math.sin(a + 1.0) * 20)
+                blob(clockwise(spline([(cx, cy), side, tip, (cx + math.cos(a - 0.25) * 16, cy + math.sin(a - 0.25) * 16)], True, 5)),
+                     "#f4ead0", o, 3.5)
+            disc(cx, cy, 8, "#d9503f", o, 3.5, 12)
+            for r in (40, 27):  # the cage
+                ring = oval(cx, cy, r, r, 30)
+                line(ring + ring[:2], o, 2.2, "#c9d2e3")
+            for k, (y, x1) in enumerate(((70, 262), (93, 282), (116, 262))):
+                gust = spline([(128, y), (160, y - 7), (196, y + 7), (232, y - 4), (x1, y)], False, 8)
+                line(gust, o, 8)
+                line(gust, o, 4, "#fffdf2")
+                head = [(x1 - 10, y - 10), (x1 + 6, y), (x1 - 10, y + 10)]
+                line(head, o, 8)
+                line(head, o, 4, "#fffdf2")
+            gx = w - 62
+            disc(gx, 93, 30, "#fffdf2", o, 5)
             for k in range(5):
                 a = math.pi * (1.1 + 0.2 * k)
-                line([(w - 78 + math.cos(a) * 21, 125 + math.sin(a) * 21), (w - 78 + math.cos(a) * 25, 125 + math.sin(a) * 25)], o, 2.4)
-            line([(w - 78, 125), (w - 66, 106)], o, 3.5, "#d9503f")
-            disc(w - 78, 125, 4.5, INK, o, 2, 10)
-        elif i == 1:  # a soap tank and a valve wheel
-            blob(rrect(24, 70, 86, 112, 14), "#c8efff", o, 5)
-            fill(rrect(28, 110, 78, 68, 10), "#6fc7ea", o)
-            for bx, by, br in ((48, 150, 5), (70, 128, 4), (86, 160, 6), (60, 170, 3.5)):
-                line(oval(bx, by, br, br, 12), o, 2.2, "#fffdf2")
-            ink(rrect(24, 70, 86, 112, 14), o, 5, closed=True)
-            disc(w - 62, 126, 34, "#f4ead0", o, 5)
-            for k in range(4):
-                a = k * math.pi / 2 + 0.5
-                line([(w - 62 - math.cos(a) * 30, 126 - math.sin(a) * 30), (w - 62 + math.cos(a) * 30, 126 + math.sin(a) * 30)], o, 4)
-            disc(w - 62, 126, 8, "#d9503f", o, 3.5, 12)
-        elif i == 2:  # lights
-            for k, lit in enumerate((True, True, False)):
-                blob(rrect(34 + k * 68, 112, 44, 24, 6), "#ffe45c" if lit else "#4a3878", o, 4.5)
-        elif i == 3:  # hazard stripes and a glass dome
-            for k in range(4):
-                blob(dens([(22 + k * 20, 82), (36 + k * 20, 82), (30 + k * 20, 96), (16 + k * 20, 96)], 3), "#ffe45c", o, 3.5)
-            dome = clockwise(arc(w / 2, 178, 52, math.pi, 2 * math.pi, 22) + [(w / 2 + 52, 178), (w / 2 - 52, 178)])
-            blob(dome, "#c9f3dd", o, 5)
-            disc(w / 2, 160, 11, "#4fae7a", o, 4, 12)
-        else:  # an atom
+                line([(gx + math.cos(a) * 20, 93 + math.sin(a) * 20), (gx + math.cos(a) * 25, 93 + math.sin(a) * 25)], o, 2.4)
+            line([(gx, 93), (gx + 14, 76)], o, 3.5, "#d9503f")
+            disc(gx, 93, 4.5, INK, o, 2, 10)
+        elif i == 1:
+            # SOAP: a glass tank of soapy water with foam on top, and a sign with a drop
+            tank = rrect(20, 52, 124, 84, 14)
+            blob(tank, "#d6f3ff", o, 5)
+            fill(rrect(24, 84, 116, 48, 10), "#5fbfe6", o)
+            for bx, by, br in ((40, 82, 8), (56, 78, 10), (76, 82, 8), (94, 77, 11), (114, 82, 8), (128, 80, 6)):
+                disc(bx, by, br, "#fffdf2", o, 2.6, 14)
+            for bx, by, br in ((46, 112, 5), (70, 104, 4), (92, 118, 6), (120, 108, 4.5)):
+                mini(bx, by, br, o)
+            ink(tank, o, 5, closed=True)
+            line([(30, 62), (30, 96)], o, 3, "#ffffff")
+            plate(162, 58, 78, 72, o)
+            drop = clockwise(spline([(201, 68), (216, 96), (212, 112), (201, 118), (190, 112), (186, 96)], True, 6))
+            blob(drop, "#3fc4ee", o, 4)
+            line([(195, 100), (197, 108)], o, 2.6, "#ffffff")
+            mini(226, 72, 5, o, "#3fc4ee")
+            mini(174, 116, 4, o, "#3fc4ee")
+        elif i == 2:
+            # WANDS: a wheel of bubble rings dipping through a trough of soap, bubbles coming off the top
+            cx, cy = w / 2, 90
+            fill(rrect(40, 116, w - 80, 24, 10), "#5fbfe6", o)
+            ink(rrect(40, 116, w - 80, 24, 10), o, 4.5, closed=True)
+            for k in range(6):
+                a = k * math.pi / 3 + 0.26
+                ex, ey = cx + math.cos(a) * 30, cy + math.sin(a) * 30
+                line([(cx, cy), (ex, ey)], o, 6)
+                line([(cx, cy), (ex, ey)], o, 2.6, "#f4ead0")
+                rx, ry = cx + math.cos(a) * 42, cy + math.sin(a) * 42
+                ring = oval(rx, ry, 11, 11, 16)
+                fill(ring, "#bfe9ffcc", o)
+                line(ring + ring[:2], o, 6.5)
+                line(ring + ring[:2], o, 3, "#fffdf2")
+            disc(cx, cy, 11, "#ffe45c", o, 4, 14)
+            for bx, by, br in ((cx - 72, 66, 7), (cx - 92, 86, 5), (cx + 74, 62, 8), (cx + 94, 84, 5)):
+                mini(bx, by, br, o)
+        elif i == 3:
+            # PRESSURE: hazard stripes, and a round window on one huge bubble being blown up
+            for k in range(7):
+                x = 22 + k * 26
+                blob(dens([(x, 48), (x + 13, 48), (x + 5, 60), (x - 8, 60)], 3), "#ffe45c", o, 3)
+            cx, cy = w / 2, 100
+            disc(cx, cy, 38, "#16213f", o, 6)
+            big = oval(cx, cy, 27, 27, 30)
+            fill(big, "#a877f255", o)
             for k, c in enumerate(("#ff6a9c", "#ffe45c", "#3fc4ee")):
-                orbit = oval(0, 0, 50, 17, 36)
-                line(orbit + orbit[:2], o.at(w / 2, 126, rot=k * 60), 3.5, c)
-            disc(w / 2, 126, 20, "#c9b8ff", o, 5)
+                arc_pts = arc(cx, cy, 27 - k * 3.2, math.pi * (0.75 + k * 0.05), math.pi * (1.75 - k * 0.05), 14)
+                line(arc_pts, o, 2.6, c)
+            line(big + big[:2], o, 2.6, "#fffdf2")
+            line([(cx - 14, cy - 12), (cx - 7, cy - 18)], o, 3.4, "#ffffff")
+            for a in (0.5, 2.1, 3.7, 5.3):  # window bolts
+                disc(cx + math.cos(a) * 38, cy + math.sin(a) * 38, 3.4, "#c9d2e3", o, 2.2, 10)
+        else:
+            # STRANGE: an atom whose electrons are bubbles
+            cx, cy = w / 2, 94
+            disc(cx, cy, 44, "#1b1740", o, 5)
+            for k, c in enumerate(("#ff6a9c", "#ffe45c", "#3fc4ee")):
+                orbit = oval(0, 0, 38, 13, 34)
+                line(orbit + orbit[:2], o.at(cx, cy, rot=k * 60), 3, c)
+            disc(cx, cy, 11, "#c9b8ff", o, 4, 14)
+            line([(cx - 5, cy - 4), (cx - 2, cy - 7)], o, 2.2, "#ffffff")
+            for a, r in ((0.3, 36), (2.5, 34), (4.4, 35)):
+                mini(cx + math.cos(a) * r, cy + math.sin(a) * r * 0.75, 5.5, o)
     return draw
+
+
+# ------------------------------------------------------------------ the buttons
+
+BUTTON = {"paper": "#f4ead0", "pink": "#ff6a9c", "red": "#d9503f", "green": "#5fd98a", "yellow": "#ffe45c", "tab": "#3d4580"}
+STATES = ["normal", "hover", "pressed", "disabled"]
+BUTTON_W, BUTTON_H = 200, 72
+
+
+def grey(hex_colour):
+    """Most of the way to slate: a button that cannot be pressed."""
+    r, g, b = (int(hex_colour[k:k + 2], 16) for k in (1, 3, 5))
+    return "#%02x%02x%02x" % tuple(int(v * 0.3 + c * 0.7) for v, c in zip((r, g, b), (112, 118, 150)))
+
+
+def button(colour, state):
+    """
+    A pill drawn like the bubbles: ink outline, a shine top left, a darker belly, and a hard shadow it sits above.
+    The ends (45 units each side) keep their shape; the game stretches the middle to fit the words.
+      normal    raised on its shadow
+      hover     brighter, a longer shine
+      pressed   pushed down onto its shadow, darker, the shine all but gone
+      disabled  greyed, flat, no shine
+    """
+    def draw(t):
+        o = t.at(-BUTTON_W / 2, -BUTTON_H / 2)
+        base = BUTTON[colour]
+        down = 5 if state == "pressed" else 0
+        if state == "hover":
+            base = shade(base, 1.22)
+        elif state == "pressed":
+            base = shade(base, 0.88)
+        elif state == "disabled":
+            base = grey(base)
+        edge = "#4a4c6e" if state == "disabled" else INK
+        if state in ("normal", "hover"):
+            fill(rrect(4, 12, 192, 56, 28), INK, o)
+            ink(rrect(4, 12, 192, 56, 28), o, 4, closed=True)
+        pill = rrect(4, 4 + down, 192, 56, 28)
+        fill(pill, base, o)
+        if state != "disabled":
+            fill(rrect(10, 36 + down, 180, 20, 10), shade(base, 0.9), o)
+        ink(pill, o, 5, edge, closed=True)
+        if state == "normal":
+            line([(22, 20), (34, 15)], o, 5.5, "#ffffff")
+            line([(41, 14), (42, 13.6)], o, 3.6, "#ffffff")
+        elif state == "hover":
+            line([(21, 21), (38, 14)], o, 6.5, "#ffffff")
+            line([(45.5, 12.6), (46.5, 12.2)], o, 4.4, "#ffffff")
+        elif state == "pressed":
+            line([(24, 23 + down), (30, 20 + down)], o, 3.5, "#ffffffaa")
+    return draw
+
+
+def switch(on):
+    """A bubble sliding in a tube: left and asleep when off, right and awake when on."""
+    def draw(t):
+        o = t.at(-62, -34)
+        tube = rrect(4, 6, 116, 56, 28)
+        blob(tube, "#ff6a9c" if on else "#1b1f40", o, 5)
+        if on:
+            fill(rrect(10, 36, 104, 20, 10), shade("#ff6a9c", 0.9), o)
+            ink(tube, o, 5, closed=True)
+        x = 92 if on else 32
+        knob = oval(x, 34, 21, 21, 28)
+        fill(knob, "#fffdf2" if on else "#8d93b8", o)
+        ink(knob + knob[:2], o, 4, closed=False, taper=False)
+        line([(x - 11, 26), (x - 5, 21)], o, 4, "#ffffff")
+        if on:  # eyes open and a smile
+            disc(x - 6, 36, 2.6, INK, o, 1.5, 8)
+            disc(x + 7, 36, 2.6, INK, o, 1.5, 8)
+            line(arc(x + 0.5, 40, 6, 0.25 * math.pi, 0.75 * math.pi, 8), o, 2.4)
+        else:   # eyes shut
+            line([(x - 9, 37), (x - 3, 37)], o, 2.4)
+            line([(x + 4, 37), (x + 10, 37)], o, 2.4)
+    return draw
+
+
+def ui_things():
+    out = [(f"btn-{c}-{s}", BUTTON_W, BUTTON_H, 2, button(c, s)) for c in BUTTON for s in STATES]
+    out += [("switch-off", 124, 68, 2, switch(False)), ("switch-on", 124, 68, 2, switch(True))]
+    return out
 
 
 def things():
@@ -542,7 +707,7 @@ def things():
     for key, colour in HOOPS.items():
         out += [(f"hoop-{key}-back", 60, 146, 2, hoop(colour, False)), (f"hoop-{key}-front", 60, 146, 2, hoop(colour, True))]
     for i in range(5):
-        out.append((f"section-{i + 1}", SECTION_W[i], 200, 2, section(i)))
+        out.append((f"section-{i + 1}", SECTION_W[i], SECTION_H, 2, section(i)))
     return out
 
 
@@ -573,12 +738,12 @@ def main():
                 for m, mood in enumerate(("calm", "scared")):
                     t = T((colour * 2 + m + 0.5) * CELL, (row + 0.5) * CELL, 1.0)
                     power_bubble(R, colour, power, mood, t)
-    elif what == "size":
-        place, height = pack(things())
+    elif what in ("size", "uisize"):
+        place, height = pack(things() if what == "size" else ui_things())
         print(f"{SHEET_W} {height}")
         return
     else:
-        items = things()
+        items = things() if what == "things" else ui_things()
         place, height = pack(items)
         for name, w, h, u, draw in items:
             p = place[name]

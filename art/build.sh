@@ -29,3 +29,11 @@ klad export things.klad -o ../public/sprites/things.png
 
 # Small cuts for the menu page and the page icon (needs Pillow).
 python3 menu.py ../public/sprites/bubbles.png ../public
+
+# The buttons and switches, in every state, on a sheet of their own; cut.py slices it into one picture each.
+rm -rf ui.klad
+read -r uw uh < <(python3 sprites.py uisize)
+klad new ui.klad --width "$uw" --height "$uh" >/dev/null
+python3 sprites.py ui ui.meta.json | klad apply ui.klad >/dev/null 2>&1
+klad export ui.klad -o ui.png
+python3 cut.py ui.png ui.meta.json ../public/ui

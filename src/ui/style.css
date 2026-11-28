@@ -131,8 +131,7 @@ html, body {
 #tutor b { font-family: "Bangers", sans-serif; font-weight: normal; letter-spacing: 0.06em; font-size: 16px; color: #a8382c; }
 #tutor p { margin: 2px 0 8px; font-size: 16px; line-height: 1.35; user-select: text; }
 #tutor .acts { display: flex; justify-content: flex-end; gap: 8px; }
-#tutor .btn { box-shadow: 0 3px 0 var(--ink); }
-#tutor-next { background-color: var(--yellow); }
+#tutor-next { --n: url("/ui/btn-yellow-normal.png"); --h: url("/ui/btn-yellow-hover.png"); --p: url("/ui/btn-yellow-pressed.png"); --d: url("/ui/btn-yellow-disabled.png"); }
 
 /* ---------- bottom controls ---------- */
 #controls {
@@ -144,23 +143,28 @@ html, body {
 #capacity { font-size: 13px; color: var(--muted); }
 #estimate { flex: 1 1 auto; text-align: right; white-space: nowrap; }
 #blow { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-#blow.full { opacity: 0.55; }
 input[type="range"] { width: 100%; height: 30px; }
 
+/* Every button is a picture drawn in klad (art/sprites.py, "ui"), stretched by its middle: one picture per colour and state.
+   --k is the button's height over the picture's 72 units; the picture's pill sits 4 units high, with its shadow below. */
 .btn {
-  font-family: "Bangers", "Arial Black", sans-serif; letter-spacing: 0.06em; font-size: 20px;
-  color: var(--ink); background-color: var(--paper);
-  border: 3px solid var(--ink); border-radius: 999px; padding: 8px 22px; min-height: 46px;
-  box-shadow: 0 4px 0 var(--ink); cursor: pointer; transition: transform 0.05s, box-shadow 0.05s;
-  /* a soap bubble's shine: a bright spot top left, a soft glow along the bottom */
-  background-image: radial-gradient(ellipse 22px 9px at 26px 11px, #ffffffd9 0 60%, #ffffff00 100%), linear-gradient(#ffffff00 55%, #ffffff40);
+  --n: url("/ui/btn-paper-normal.png"); --h: url("/ui/btn-paper-hover.png"); --p: url("/ui/btn-paper-pressed.png"); --d: url("/ui/btn-paper-disabled.png");
+  --k: 0.64;
+  font-family: "Bangers", "Arial Black", sans-serif; letter-spacing: 0.06em; font-size: 20px; color: var(--ink);
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; white-space: nowrap;
+  min-height: calc(72px * var(--k)); padding: 0 22px calc(8px * var(--k)); cursor: pointer;
+  background: none; border: 0 solid transparent; border-radius: 999px;
+  border-image: var(--n) 64 90 72 90 fill / calc(32px * var(--k)) calc(45px * var(--k)) calc(36px * var(--k)) calc(45px * var(--k));
 }
-.btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn[hidden] { display: none; }
+@media (hover: hover) { .btn:hover { border-image-source: var(--h); } }
+.btn:active { border-image-source: var(--p); padding-top: calc(5px * var(--k)); padding-bottom: calc(3px * var(--k)); }
+.btn:disabled, #blow.full { border-image-source: var(--d); color: #2a2f5a99; cursor: not-allowed; padding-top: 0; padding-bottom: calc(8px * var(--k)); }
+#blow.full { cursor: pointer; }
 .btn:focus-visible, .tab:focus-visible, input:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
-.btn.big { background-color: var(--pink); font-size: 26px; padding: 8px 26px; min-height: 54px; }
-.btn.small { font-size: 16px; padding: 4px 14px; min-height: 38px; background-image: radial-gradient(ellipse 14px 6px at 18px 9px, #ffffffd9 0 60%, #ffffff00 100%), linear-gradient(#ffffff00 55%, #ffffff40); }
-.btn.danger { background-color: var(--red); color: var(--paper); }
+.btn.big { --n: url("/ui/btn-pink-normal.png"); --h: url("/ui/btn-pink-hover.png"); --p: url("/ui/btn-pink-pressed.png"); --d: url("/ui/btn-pink-disabled.png"); --k: 0.75; font-size: 26px; padding-left: 26px; padding-right: 26px; }
+.btn.small { --k: 0.53; font-size: 16px; padding-left: 14px; padding-right: 14px; }
+.btn.danger { --n: url("/ui/btn-red-normal.png"); --h: url("/ui/btn-red-hover.png"); --p: url("/ui/btn-red-pressed.png"); --d: url("/ui/btn-red-disabled.png"); color: var(--paper); }
 .btn.nudge { animation: wiggle 0.5s infinite alternate ease-in-out; }
 @keyframes wiggle { from { transform: rotate(-2deg); } to { transform: rotate(2deg) scale(1.05); } }
 
@@ -176,11 +180,16 @@ input[type="range"] { width: 100%; height: 30px; }
 #shop-head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .tabs { display: flex; gap: 4px; flex: 1; }
 .tab {
-  flex: 1; font-family: "Bangers", sans-serif; font-size: 14px; letter-spacing: 0.02em;
-  background: var(--panel-2); color: var(--muted); border: 3px solid var(--ink); border-radius: 999px;
-  padding: 6px 4px; cursor: pointer; min-height: 40px;
+  --n: url("/ui/btn-tab-normal.png"); --h: url("/ui/btn-tab-hover.png"); --p: url("/ui/btn-tab-pressed.png"); --d: url("/ui/btn-tab-disabled.png"); --k: 0.555;
+  flex: 1; font-family: "Bangers", sans-serif; font-size: 14px; letter-spacing: 0.02em; color: #c9d0f2;
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; white-space: nowrap;
+  min-height: calc(72px * var(--k)); padding: 0 2px calc(8px * var(--k)); cursor: pointer;
+  background: none; border: 0 solid transparent; border-radius: 999px;
+  border-image: var(--n) 64 90 72 90 fill / calc(32px * var(--k)) calc(45px * var(--k)) calc(36px * var(--k)) calc(45px * var(--k));
 }
-.tab[aria-selected="true"] { background: var(--paper); color: var(--ink); }
+@media (hover: hover) { .tab:hover { border-image-source: var(--h); } }
+.tab:active { border-image-source: var(--p); padding-top: calc(5px * var(--k)); padding-bottom: calc(3px * var(--k)); }
+.tab[aria-selected="true"] { --n: url("/ui/btn-paper-normal.png"); --h: url("/ui/btn-paper-hover.png"); --p: url("/ui/btn-paper-pressed.png"); --d: url("/ui/btn-paper-disabled.png"); color: var(--ink); }
 #shop-list { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 2px 2px 8px; }
 .item {
   display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center;
@@ -194,7 +203,7 @@ input[type="range"] { width: 100%; height: 30px; }
 .item .btn { min-width: 86px; }
 .item.owned { border-color: #4fae7a; }
 .item.locked-item { opacity: 0.55; }
-.item .btn.can { background-color: var(--green); }
+.item .btn.can { --n: url("/ui/btn-green-normal.png"); --h: url("/ui/btn-green-hover.png"); --p: url("/ui/btn-green-pressed.png"); --d: url("/ui/btn-green-disabled.png"); }
 .locked { text-align: center; color: var(--yellow); font-family: "Bangers", sans-serif; letter-spacing: 0.05em; }
 
 /* ---------- the pages around the game: menu and settings ---------- */
@@ -260,7 +269,7 @@ body.rotated .float i { animation-name: rise-side; }
 }
 @keyframes bobble { from { transform: translateY(-0.04em) rotate(-3deg); } to { transform: translateY(0.05em) rotate(3deg); } }
 .tag { margin: 0 0 6px; font-size: clamp(14px, 2.6vmin, 20px); color: var(--muted); }
-#menu .btn.big { font-size: clamp(26px, 6vmin, 40px); padding: 8px 40px; min-height: 60px; }
+#menu .btn.big { --k: 0.83; font-size: clamp(26px, 6vmin, 40px); padding-left: 40px; padding-right: 40px; }
 #menu-note:empty { display: none; }
 
 /* settings */
@@ -284,16 +293,10 @@ body.rotated .float i { animation-name: rise-side; }
 
 /* a switch is a bubble sliding in a tube */
 .switch {
-  appearance: none; -webkit-appearance: none; flex: 0 0 auto; position: relative; width: 62px; height: 34px; margin: 0; cursor: pointer;
-  background: #1b1f40; border: 3px solid var(--ink); border-radius: 999px; transition: background 0.15s;
+  appearance: none; -webkit-appearance: none; flex: 0 0 auto; width: 62px; height: 34px; margin: 0; cursor: pointer;
+  border: 0; border-radius: 999px; background: url("/ui/switch-off.png") center / 100% 100% no-repeat;
 }
-.switch::after {
-  content: ""; position: absolute; top: 1px; left: 1px; width: 26px; height: 26px; border-radius: 50%;
-  background: radial-gradient(circle at 32% 28%, #fff 0 14%, #ffffff00 16%), radial-gradient(circle at 50% 50%, #dfeaf755 0 55%, #dfeaf7 70%);
-  border: 2px solid var(--ink); box-sizing: border-box; transition: transform 0.15s;
-}
-.switch:checked { background: var(--pink); }
-.switch:checked::after { transform: translateX(28px); }
+.switch:checked { background-image: url("/ui/switch-on.png"); }
 
 /* the volume: a bubble on a tube */
 input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; max-width: 220px; cursor: pointer; }
@@ -322,19 +325,18 @@ body.compact #tier-name { font-size: 16px; }
 body.compact #capacity, body.compact #estimate { font-size: 10px; }
 body.compact .card { padding: 4px 14px; border-radius: 20px; }
 body.compact .row { padding: 2px 0; font-size: 13.5px; }
-body.compact .row .btn.small { min-height: 30px; font-size: 14px; padding: 2px 12px; }
+body.compact .row .btn.small { --k: 0.417; font-size: 14px; padding-left: 12px; padding-right: 12px; }
 body.compact .stat { border-radius: 12px; }
 body.compact input[type="range"] { height: 26px; }
 body.compact .sheet { gap: 5px; }
 body.compact .title { font-size: 28px; }
 body.compact .guide ul { font-size: 12px; }
 body.compact .card h3 { font-size: 17px; }
-body.compact .switch { width: 54px; height: 28px; }
-body.compact .switch::after { width: 20px; height: 20px; }
-body.compact .switch:checked::after { transform: translateX(26px); }
-body.compact #menu .btn.big { min-height: 48px; }
-body.compact .btn { font-size: 16px; padding: 4px 12px; min-height: 36px; box-shadow: 0 3px 0 var(--ink); }
-body.compact .btn.big { font-size: 20px; padding: 4px 18px; min-height: 40px; }
+body.compact .switch { width: 51px; height: 28px; }
+body.compact .btn { --k: 0.5; font-size: 16px; padding-left: 12px; padding-right: 12px; }
+body.compact .btn.big { --k: 0.555; font-size: 20px; padding-left: 18px; padding-right: 18px; }
+body.compact .btn.small { --k: 0.46; font-size: 14px; }
+body.compact #menu .btn.big { --k: 0.667; }
 body.compact #hint { font-size: 15px; padding: 2px 10px; top: 6px; }
 body.compact #result { font-size: 18px; top: 36px; }
 body.compact #tutor { left: 8px; bottom: auto; top: 6px; transform: none; width: min(42%, 360px); padding: 5px 10px 7px; }

@@ -1,0 +1,41 @@
+{
+  "format": "klad/9",
+  "canvas": {
+    "width": 2048,
+    "height": 1084
+  },
+  "timeline": {
+    "fps": 12,
+    "frames": 1
+  },
+  "layers": [
+    {
+      "id": "l1",
+      "name": "paint 1",
+      "kind": "paint",
+      "cels": [
+        {
+          "id": "c2",
+          "frame": 0
+        }
+      ],
+      "opacity": 1.0,
+      "blend": "normal",
+      "visible": true
+    },
+    {
+      "id": "art",
+      "name": "art",
+      "kind": "paint",
+      "cels": [
+        {
+          "id": "art0",
+          "frame": 0
+        }
+      ],
+      "opacity": 1.0,
+      "blend": "normal",
+      "visible": true
+    }
+  ]
+}

@@ -331,3 +331,8 @@ new ResizeObserver(() => relayout()).observe(canvas);
 
 start();
 requestAnimationFrame(frame);
+
+// The buttons' other faces (hover, pressed, greyed out) are separate pictures: fetch them now so the first press does not blink.
+for (const colour of ["paper", "pink", "red", "green", "yellow", "tab"])
+  for (const state of ["hover", "pressed", "disabled"]) new Image().src = `${import.meta.env.BASE_URL}ui/btn-${colour}-${state}.png`;
+new Image().src = `${import.meta.env.BASE_URL}ui/switch-on.png`;

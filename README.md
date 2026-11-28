@@ -2,7 +2,7 @@
 
 An incremental bubble-popping game. A llama in a bowler hat blows bubbles in from the left; a breeze carries them to a spike wall on the right, which always pops them. The longer a bubble lives, the more it pays, so you lay out fans, planks, whirlpools, portals and hoops to send bubbles the long way round. Pops spread to neighbours of the same colour, so bunches go off in chains.
 
-Hand-drawn rubber-hose cartoon look, drawn with [klad](https://github.com/klad-app/klad): the llama, every bubble shape in every colour, coins, spikes, gadgets, hoops and the machine come from klad drawings in `art/`. Bubbles are drawn as soap film: a clear middle, colour gathering at the edge, an oily sheen, and a pop that snaps into a ring of mist and drops. The game's own code paints only effects (waves, bursts, bolts, glows, score numbers) and the plain backdrop.
+Hand-drawn rubber-hose cartoon look, drawn with [klad](https://github.com/klad-app/klad): the llama, every bubble shape in every colour, coins, spikes, gadgets, hoops, the machine and the buttons come from klad drawings in `art/`. Every button is a klad picture in each of its states (resting, hovered, pressed, greyed out), stretched by its middle to fit its label. Each part of the machine shows its job: a fan and gusts for air, a tank of suds for soap, a wheel of wands, a pressure porthole, an atom of bubbles. Bubbles are drawn as soap film: a clear middle, colour gathering at the edge, an oily sheen, and a pop that snaps into a ring of mist and drops. The game's own code paints only effects (waves, bursts, bolts, glows, score numbers) and the plain backdrop.
 
 ## Run it
 
@@ -53,7 +53,7 @@ src/audio/        sample loading, shuffle bag, voice cap, mixer
 src/ui/           HUD, controls, shop, settings
 src/persistence/  save format and repair
 tests/            rule tests, the tutorial run-through and the pacing bot
-art/              klad generators and drawings: kit.py (brush helpers), sprites.py (the game's sheets),
+art/              klad generators and drawings: kit.py (brush helpers), sprites.py (the game's sheets and buttons), cut.py (slices the buttons),
                   style_test.py (style sheet and llama); art/build.sh rebuilds everything
 public/           pop samples, the sprite sheets klad exported, the font
 ```
