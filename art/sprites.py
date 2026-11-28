@@ -4,7 +4,7 @@
   python3 sprites.py bubbles            ops for the bubble atlas, to stdout
   python3 sprites.py things <meta.json> ops for everything else; writes where each sprite sits
 
-Bubble atlas: one cell per colour, mood and power.  Column = colour * 2 + (1 if scared), row = power.
+Bubble atlas: one cell per colour, mood and power.  Column = colour * 2 + (1 if scared), row = power; colour 0 is clear and 6 the rainbow.
 Needs shapely for the shading (pip install shapely).  Build with art/build.sh.
 """
 import json
@@ -18,7 +18,8 @@ from shapely.geometry import box as sh_box
 
 from kit import INK, OUT, RAINBOW, T, blob, bubble_face, emit, fill, ink, oval, rng, shade, spline, star_pts
 
-COLOURS = ["#3fc4ee", "#5fd98a", "#a877f2", "#ffab3d", "#ff6a9c"]
+COLOURS = ["#dfeaf7", "#3fc4ee", "#5fd98a", "#a877f2", "#ffab3d", "#ff6a9c"]  # clear first
+RAINBOW_INDEX = len(COLOURS)
 POWERS = ["normal", "gold", "bonus", "bomb", "lightning", "heart", "ghost", "clock", "magnet", "twin"]
 CELL, R = 264, 62
 
@@ -152,8 +153,9 @@ SHINE = {"magnet": (-0.7, -0.74, 0.55), "lightning": (0.3, -0.95, 0.5), "twin": 
 
 
 def power_bubble(r, colour, power, mood, t):
-    """One bubble around 0,0; colour is 0..4 or 5 for the rainbow.  A power bubble has the shape of its power."""
-    rainbow = colour == 5
+    """One bubble around 0,0; colour is 0 (clear) to 5, or 6 for the rainbow.  A power bubble has the shape of its power."""
+    rainbow = colour == RAINBOW_INDEX
+    clear = colour == 0
     hexc = "#ffe45c" if rainbow else COLOURS[colour]
     lw = max(3.5, r * 0.07)
     body = outline(power, r)
@@ -181,11 +183,12 @@ def power_bubble(r, colour, power, mood, t):
                 fill(part, c + "b0", t)
         edge = "#fffdf2"
     else:
-        fill(body, shade(hexc, 1.3) + "6c", t)
-        rim(0.3, hexc + "40")
-        rim(0.17, hexc + "70")
-        rim(0.08, shade(hexc, 0.85) + "90")
-        edge = shade(hexc, 0.62)
+        # a clear bubble is almost nothing but its rim
+        fill(body, shade(hexc, 1.3) + ("26" if clear else "6c"), t)
+        rim(0.3, hexc + ("1c" if clear else "40"))
+        rim(0.17, hexc + ("38" if clear else "70"))
+        rim(0.08, shade(hexc, 0.85) + ("70" if clear else "90"))
+        edge = shade(hexc, 0.8 if clear else 0.62)
 
     # the film's oily colours, swimming just inside the edge, and light coming through at the bottom right
     def sheen(inset, lo, hi, colour, size):
@@ -411,6 +414,7 @@ def portal(colour, out):
 
 
 HOOPS = {"paint-0": COLOURS[0], "paint-1": COLOURS[1], "paint-2": COLOURS[2], "paint-3": COLOURS[3], "paint-4": COLOURS[4],
+         "paint-5": COLOURS[5],
          "pump": "#5fd98a", "star": "#fff27a", "gilding": "#ffd447", "fuse": "#d9503f", "spark": "#fff27a",
          "heart": "#ff6a9c", "twin": "#3fc4ee", "clock": "#ffab3d", "magnet": "#d9503f", "ghost": "#e8f8ff", "rainbow": None}
 
@@ -565,7 +569,7 @@ def main():
     emit({"op": "add", "layer": {"id": "art", "kind": "paint", "name": "art", "cels": [{"id": "art0", "frame": 0}]}})
     if what == "bubbles":
         for row, power in enumerate(POWERS):
-            for colour in range(6):
+            for colour in range(len(COLOURS) + 1):
                 for m, mood in enumerate(("calm", "scared")):
                     t = T((colour * 2 + m + 0.5) * CELL, (row + 0.5) * CELL, 1.0)
                     power_bubble(R, colour, power, mood, t)

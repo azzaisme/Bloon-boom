@@ -40,7 +40,7 @@ export function parseSave(raw: string | null): SaveData | null {
       if (!u || !unlocks[u.id] || gadgets.some((o) => o.unlock === u.id)) continue;
       gadgets.push({
         unlock: u.id, fx: num(g.fx, 0.5, 0, 1), fy: num(g.fy, 0.5, 0, 1), fx2: num(g.fx2, 0.12, 0, 1), fy2: num(g.fy2, 0.5, 0, 1),
-        angle: num(g.angle, 0, -7, 7), colour: Math.floor(num(g.colour, 4, 0, 4)), stowed: g.stowed === true,
+        angle: num(g.angle, 0, -7, 7), colour: Math.floor(num(g.colour, 0, 0, 5)), stowed: g.stowed === true,
       });
     }
   }

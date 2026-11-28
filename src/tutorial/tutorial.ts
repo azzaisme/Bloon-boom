@@ -1,5 +1,12 @@
+import { UNLOCKS } from "../config/balance";
 import { Game } from "../game/game";
 import type { Fx } from "../game/types";
+
+/** What a thing costs right now, so the tutorial can hand over exactly enough. */
+function priceOf(g: Game, id: string): number {
+  const u = UNLOCKS.find((o) => o.id === id);
+  return u ? g.cost(u) : 0;
+}
 
 /** Things the tutorial waits for that the rules do not record. */
 interface Seen {
@@ -40,7 +47,7 @@ export const TUTOR_STEPS: TutorStep[] = [
   {
     text: "So keep them alive longer. Open the Shop, go to Gadgets and buy the Fan.",
     nudge: "shop",
-    setup: (g) => { g.wallet = Math.max(g.wallet, 60); },
+    setup: (g) => { g.wallet = Math.max(g.wallet, priceOf(g, "fan")); },
     done: (g) => g.level("fan") > 0,
   },
   {
@@ -48,18 +55,18 @@ export const TUTOR_STEPS: TutorStep[] = [
     done: (_g, s) => s.moved,
   },
   {
-    text: "Hoops change bubbles that fly through them. Buy the Paint hoop from the Hoops tab.",
+    text: "Bubbles start clear. Colours are worth more: blue pays double. Hoops change bubbles that fly through them, so buy the Paint hoop from the Hoops tab.",
     nudge: "shop",
-    setup: (g) => { g.wallet = Math.max(g.wallet, 60); },
+    setup: (g) => { g.wallet = Math.max(g.wallet, priceOf(g, "hoop-paint")); g.unlocks["colour-1"] = 1; },
     done: (g) => g.level("hoop-paint") > 0,
   },
   {
-    text: "Drag the hoop into the stream and blow: one colour means one big chain. Send a bubble through it.",
+    text: "Drag the hoop into the stream and blow. A clear bubble that flies through comes out blue, worth twice as much.",
     nudge: "blow",
     done: (_g, s) => s.hoop,
   },
   {
-    text: "That is all of it. Power bubbles are shaped like what they do, the older the bubble the bigger its coin, and there are 53 things to unlock. Fans, planks, whirlpools and portals make the paths; long lives make the points.",
+    text: "That is all of it. Power bubbles are shaped like what they do, the older the bubble the bigger its coin, and there are 58 things to unlock: each new colour pays double the last. Fans, planks, whirlpools and portals make the paths; long lives make the points.",
     done: () => false,
   },
 ];

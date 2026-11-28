@@ -1,6 +1,6 @@
 import {
-  BUBBLE, COIN, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, REWARD, SPIKES, TANK_PER_LEVEL, TIERS,
-  UNLOCKS, WAVE, type HoopType, type Special, type Unlock,
+  BUBBLE, COIN, COLOURS, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, REWARD, SPIKES, TANK_PER_LEVEL, TIERS,
+  UNLOCKS, WAVE, colourValue, type HoopType, type Special, type Unlock,
 } from "../config/balance";
 import { Rng } from "./rng";
 import type { Arena, Bubble, Coin, CascadeEvent, CascadeResult, Cause, Fx, Gadget, Nozzle, SaveData, Stats } from "./types";
@@ -67,6 +67,13 @@ export class Game {
   }
 
   // ------------------------------------------------------------ machine
+
+  /** How many ordinary colours are blown: clear, plus each colour unlocked.  They come in order. */
+  colours(): number {
+    let n = 1;
+    while (n < COLOURS && this.level(`colour-${n}`)) n++;
+    return n;
+  }
 
   capacity(): number {
     return Math.round(TIERS[this.tier].capacity * (1 + this.level("tank") * TANK_PER_LEVEL));
@@ -162,12 +169,12 @@ export class Game {
     const r = this.bubbleRadius();
     let gx = 0;
     let gy = 0;
-    let colour = this.rng.int(5);
+    let colour = this.rng.int(this.colours());
     let left = 0;
     for (let i = 0; i < count && this.liveCount() < this.capacity(); i++) {
       if (left <= 0) {
         left = 3;
-        colour = (colour + 1 + this.rng.int(2)) % 5;
+        colour = (colour + 1 + this.rng.int(2)) % this.colours();
         gx = this.rng.range(a.x + a.w * 0.12, a.x + a.w * 0.4);
         gy = this.rng.range(a.y + a.h * 0.2, a.y + a.h * 0.8);
       }
@@ -193,7 +200,7 @@ export class Game {
     let run = this.runs[idx];
     if (!run || run.left <= 0) {
       run = this.runs[idx] = {
-        colour: this.rng.int(5), left: PRODUCTION.runMin + this.rng.int(PRODUCTION.runMax - PRODUCTION.runMin + 1),
+        colour: this.rng.int(this.colours()), left: PRODUCTION.runMin + this.rng.int(PRODUCTION.runMax - PRODUCTION.runMin + 1),
         speed: this.rng.range(0.5, 1.9), side: this.rng.range(-0.6, 0.6),
       };
     }
@@ -532,7 +539,7 @@ export class Game {
   private applyHoop(g: Gadget, b: Bubble): boolean {
     switch (g.hoop) {
       case "paint":
-        if (b.colour === g.colour || b.colour === RAINBOW) return false;
+        if (b.colour === g.colour || b.colour === RAINBOW || g.colour >= this.colours()) return false;
         b.colour = g.colour;
         return true;
       case "pump":
@@ -570,7 +577,8 @@ export class Game {
       return true;
     }
     if (g.hoop === "paint") {
-      g.colour = (g.colour + 1) % 5;
+      if (this.colours() < 2) return false; // only clear so far: nothing to change to
+      g.colour = (g.colour + 1) % this.colours();
       return true;
     }
     return false;
@@ -607,7 +615,7 @@ export class Game {
       id: this.nextGadgetId++, unlock: u.id, kind: u.gadget!, hoop: u.hoop,
       fx: 0.3 + 0.12 * (n % 5), fy: 0.3 + 0.2 * (n % 3), fx2: 0.12, fy2: 0.5,
       angle: u.gadget === "fan" ? -Math.PI / 2 : u.gadget === "wall" ? Math.PI / 4 : 0,
-      colour: 4, charges: 0, stowed: this.placed() >= this.slots(),
+      colour: this.colours() - 1, charges: 0, stowed: this.placed() >= this.slots(),
     };
     g.charges = this.hoopCharges(g);
     this.gadgets.push(g);
@@ -695,7 +703,8 @@ export class Game {
     const base = b.special === "gold" ? REWARD.gold : b.special === "bonus" ? REWARD.bonus : REWARD.normal;
     const mult = Math.min(REWARD.comboCap, 1 + Math.floor(index / REWARD.comboEvery));
     const ripe = this.ripeness(b.age);
-    let points = base * mult * ripe;
+    // a colour pays twice the one before; a rainbow pays like the best colour owned
+    let points = base * mult * ripe * colourValue(b.colour === RAINBOW ? this.colours() - 1 : b.colour);
     if (cause === "manual") points *= 1 + this.level("precision");
     if (cause === "wall") points *= SPIKES[this.spikes].pay;
     if (c.frenzy) points *= REWARD.frenzyMultiplier;
@@ -801,7 +810,7 @@ export class Game {
 
   /** Shown in the shop once the machine is big enough. */
   available(u: Unlock): boolean {
-    return this.tier >= u.tier;
+    return this.tier >= u.tier && (!u.needs || this.level(u.needs) > 0);
   }
 
   buy(id: string): boolean {

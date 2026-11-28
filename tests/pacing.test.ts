@@ -36,9 +36,10 @@ function play(seed: number, minutes: number) {
       }
       if (best) g.click(best.x, best.y);
     }
+    const stuck = new Set<string>();
     for (;;) {
       const next = g.nextTierCost();
-      const offers = UNLOCKS.filter((u) => g.available(u) && g.level(u.id) < u.max).sort((a, b) => g.cost(a) - g.cost(b));
+      const offers = UNLOCKS.filter((u) => g.available(u) && g.level(u.id) < u.max && !stuck.has(u.id)).sort((a, b) => g.cost(a) - g.cost(b));
       const cheap = offers[0];
       if (next !== null && g.wallet >= next && (!cheap || next <= g.cost(cheap) * 4)) {
         g.buyTier();
@@ -46,6 +47,7 @@ function play(seed: number, minutes: number) {
         tierAt[g.tier] = g.time / 60;
       } else if (g.nextSpikeCost() !== null && (!cheap || g.nextSpikeCost()! <= g.cost(cheap) * 2) && g.buySpikes()) continue;
       else if (cheap && g.buy(cheap.id)) continue;
+      else if (cheap && g.wallet >= g.cost(cheap)) stuck.add(cheap.id); // affordable but refused (no free slot): look past it
       else break;
     }
     if (doneAt < 0 && g.collected() === UNLOCK_TOTAL && UNLOCKS.every((u) => g.level(u.id) === u.max)) doneAt = g.time / 60;

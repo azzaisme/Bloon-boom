@@ -19,7 +19,7 @@ done
 # Everything else the game draws: the bubble atlas, and one sheet of coins, spikes, gadgets, hoops and machine parts.
 # sprites.py needs shapely (pip install shapely).
 rm -rf bubbles.klad things.klad
-klad new bubbles.klad --width 3168 --height 2640 >/dev/null
+klad new bubbles.klad --width 3696 --height 2640 >/dev/null
 python3 sprites.py bubbles | klad apply bubbles.klad >/dev/null 2>&1
 klad export bubbles.klad -o ../public/sprites/bubbles.png
 read -r tw th < <(python3 sprites.py size)

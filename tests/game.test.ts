@@ -369,6 +369,64 @@ describe("the machine", () => {
   });
 });
 
+describe("colours", () => {
+  it("a new game blows only clear bubbles, and each colour joins once unlocked, in order", () => {
+    const g = empty(4);
+    g.tier = 5;
+    g.setPressure(1);
+    const seen = new Set<number>();
+    const batches = () => {
+      for (let i = 0; i < 6; i++) {
+        g.blow();
+        run(g, 2);
+        g.bubbles.forEach((b) => seen.add(b.colour));
+        g.bubbles.length = 0;
+      }
+    };
+    batches();
+    expect([...seen]).toEqual([0]);
+    g.wallet = 1e12;
+    expect(g.buy("colour-2")).toBe(false); // blue comes first
+    expect(g.buy("colour-1")).toBe(true);
+    expect(g.buy("colour-2")).toBe(true);
+    batches();
+    expect([...seen].sort()).toEqual([0, 1, 2]);
+  });
+
+  it("each colour pays twice the one before, and a rainbow pays like the best colour owned", () => {
+    const pay = (colour: number, setup?: (g: Game) => void) => {
+      const g = empty();
+      setup?.(g);
+      put(g, 300, 300, colour);
+      g.click(300, 300);
+      return pops(run(g, 0.5))[0].points;
+    };
+    expect([0, 1, 2, 3, 4, 5].map((c) => pay(c))).toEqual([1, 2, 4, 8, 16, 32]);
+    expect(pay(RAINBOW)).toBe(1);
+    expect(pay(RAINBOW, (g) => { give(g, "colour-1"); give(g, "colour-2"); })).toBe(4);
+  });
+
+  it("a paint hoop only paints colours that are owned", () => {
+    const g = empty();
+    own(g, "hoop-paint");
+    const h = g.gadgets[0];
+    g.moveGadget(h.id, 600, 300);
+    const { x, y } = g.gadgetPos(h);
+    const through = (colour: number) => {
+      const b = put(g, x - 60, y, colour);
+      for (let k = 0; k < 120 && b.x < x + 30; k++) g.tick(1 / 60);
+      g.bubbles.length = 0;
+      return b.colour;
+    };
+    expect(h.colour).toBe(0);
+    expect(through(0)).toBe(0);
+    give(g, "colour-1");
+    expect(g.tapGadget(h.id)).toBe(true);
+    expect(h.colour).toBe(1);
+    expect(through(0)).toBe(1);
+  });
+});
+
 describe("the spike wall", () => {
   it("is bought a set at a time, each needing its machine, and pays more per wall pop", () => {
     const g = empty();
@@ -411,9 +469,9 @@ describe("the spike wall", () => {
 
 describe("unlockables", () => {
   it("there are fifty-three, with nine shaped bubble types and the rainbow", () => {
-    expect(UNLOCK_TOTAL).toBe(53);
+    expect(UNLOCK_TOTAL).toBe(58);
     expect(new Set(UNLOCKS.map((u) => u.id)).size).toBe(UNLOCKS.length);
-    expect(UNLOCKS.filter((u) => u.group === "types").length).toBe(10);
+    expect(UNLOCKS.filter((u) => u.group === "types").length).toBe(15);
   });
 
   it("cannot overspend, pass the top level, or buy ahead of the machine", () => {
@@ -552,6 +610,8 @@ describe("gadgets", () => {
     own(g, "fan");
     own(g, "hoop-paint");
     const [fan, hoop] = g.gadgets;
+    expect(g.tapGadget(hoop.id)).toBe(false); // only clear so far
+    give(g, "colour-1");
     const a0 = fan.angle;
     const c0 = hoop.colour;
     expect(g.tapGadget(fan.id)).toBe(true);

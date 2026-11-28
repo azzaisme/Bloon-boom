@@ -405,7 +405,7 @@ export class View {
     for (let i = 0; i < total; i++) A.draw(ctx, i < h.charges ? "pip-on" : "pip-off", (i - (total - 1) / 2) * gap, ry + 22);
     // what it turns bubbles into
     const to = HOOP_GIVES[h.hoop ?? "paint"];
-    if (to) A.bubble(ctx, h.hoop === "rainbow" ? RAINBOW : 3, to, false, 0, -ry - 22, 13 * BUBBLE_CELL, 13 * BUBBLE_CELL);
+    if (to) A.bubble(ctx, h.hoop === "rainbow" ? RAINBOW : 4, to, false, 0, -ry - 22, 13 * BUBBLE_CELL, 13 * BUBBLE_CELL);
   }
 
   private drawLlama(game: Game): void {

@@ -233,7 +233,7 @@ export class Ui {
       out.push(`<p class="note">Unlocked ${g.collected()} of ${UNLOCK_TOTAL}. Best single bubble: ${fmt(g.stats.bestBubble)} points.</p>`);
     } else {
       const notes: Record<UnlockGroup, string> = {
-        types: "New kinds of bubble join every batch once unlocked. Each has the shape of its power.",
+        types: "Bubbles start clear. Each colour you unlock pays double the one before, but splits the batch: a wave only pops its own colour. Power bubbles have the shape of their power.",
         gadgets: `Gadgets sit in the arena. Drag them anywhere; tap a fan or plank to turn it. Out now: ${g.placed()} of ${g.slots()} (a bigger machine holds more).`,
         hoops: `A bubble that flies through a hoop is changed, while the hoop has charges. Charges refill each time you blow. Out now: ${g.placed()} of ${g.slots()}.`,
         boosts: "Boosts are bought in levels.",
@@ -243,7 +243,8 @@ export class Ui {
         const l = g.level(u.id);
         const many = u.max > 1;
         if (!g.available(u)) {
-          out.push(item(u.name, "", `Comes with the ${TIERS[u.tier].name}.`, `<button class="btn small" disabled>Locked</button>`, "locked-item"));
+          const first = u.needs && !g.level(u.needs) ? UNLOCKS.find((o) => o.id === u.needs) : undefined;
+          out.push(item(u.name, "", g.tier < u.tier ? `Comes with the ${TIERS[u.tier].name}.` : `Unlock ${first?.name.toLowerCase()} first.`, `<button class="btn small" disabled>Locked</button>`, "locked-item"));
           continue;
         }
         let buttons = "";

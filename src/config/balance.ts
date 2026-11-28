@@ -1,10 +1,15 @@
 // Every tunable number lives here.  Balance decisions are recorded in the README.
 
-export const COLOUR_NAMES = ["cyan", "mint", "purple", "amber", "rose"] as const;
-export const COLOUR_HEX = ["#3fc4ee", "#5fd98a", "#a877f2", "#ffab3d", "#ff6a9c"] as const;
+/** Bubbles start clear.  Each colour after it is unlocked in turn and pays twice the one before. */
+export const COLOUR_NAMES = ["clear", "cyan", "mint", "purple", "amber", "rose"] as const;
+export const COLOUR_HEX = ["#dfeaf7", "#3fc4ee", "#5fd98a", "#a877f2", "#ffab3d", "#ff6a9c"] as const;
+/** Ordinary colours, clear included. */
+export const COLOURS = COLOUR_HEX.length;
+/** What a bubble of this colour pays, before everything else: 1, 2, 4, 8, 16, 32. */
+export const colourValue = (colour: number): number => 2 ** colour;
 export const RAINBOW_HEX = ["#ff6a9c", "#ffab3d", "#ffe45c", "#5fd98a", "#3fc4ee", "#a877f2"] as const;
 /** Colour index of the wildcard. */
-export const RAINBOW = 5;
+export const RAINBOW = 6;
 
 export interface MachineTier {
   name: string;
@@ -17,11 +22,11 @@ export interface MachineTier {
 
 export const TIERS: MachineTier[] = [
   { name: "Bubble Wand", capacity: 6, nozzles: 1, cost: 0, slots: 3 },
-  { name: "Bubble Blower", capacity: 14, nozzles: 2, cost: 60, slots: 4 },
-  { name: "Bubble Generator", capacity: 30, nozzles: 3, cost: 2500, slots: 6 },
-  { name: "Bubble Factory", capacity: 60, nozzles: 4, cost: 60000, slots: 8 },
-  { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 500000, slots: 10 },
-  { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 6000000, slots: 12 },
+  { name: "Bubble Blower", capacity: 14, nozzles: 2, cost: 90, slots: 4 },
+  { name: "Bubble Generator", capacity: 30, nozzles: 3, cost: 5800, slots: 6 },
+  { name: "Bubble Factory", capacity: 60, nozzles: 4, cost: 180000, slots: 8 },
+  { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 1900000, slots: 10 },
+  { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 26000000, slots: 12 },
 ];
 
 export interface SpikeLevel {
@@ -36,10 +41,10 @@ export interface SpikeLevel {
 /** The spike wall is upgraded like the machine: each set of spikes pays more per bubble it pops. */
 export const SPIKES: SpikeLevel[] = [
   { name: "Wooden stakes", pay: 1, cost: 0, tier: 0 },
-  { name: "Iron spikes", pay: 1.5, cost: 300, tier: 1 },
-  { name: "Saw teeth", pay: 2.5, cost: 25000, tier: 2 },
-  { name: "Golden spikes", pay: 4, cost: 700000, tier: 3 },
-  { name: "Diamond spikes", pay: 6, cost: 15000000, tier: 4 },
+  { name: "Iron spikes", pay: 1.5, cost: 700, tier: 1 },
+  { name: "Saw teeth", pay: 2.5, cost: 95000, tier: 2 },
+  { name: "Golden spikes", pay: 4, cost: 2600000, tier: 3 },
+  { name: "Diamond spikes", pay: 6, cost: 60000000, tier: 4 },
 ];
 
 export const PRESSURE = {
@@ -173,13 +178,17 @@ export interface Unlock {
   special?: Exclude<Special, "normal"> | "rainbow";
   gadget?: GadgetKind;
   hoop?: HoopType;
+  /** Another unlock that has to be owned first. */
+  needs?: string;
+  /** The colour it adds to every batch. */
+  colour?: number;
   /** Hoop charges per batch at level 1 and per further level. */
   charges?: number;
   chargesPerLevel?: number;
 }
 
 /** Prices climb with the machine a thing arrives with: income does too. */
-const TIER_PRICE = [1.5, 4, 14, 35, 90, 200];
+const TIER_PRICE = [2.2, 9, 44, 140, 480, 1000];
 const price = (cost: number, tier: number): number => {
   const v = cost * TIER_PRICE[tier];
   const unit = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1);
@@ -188,6 +197,11 @@ const price = (cost: number, tier: number): number => {
 
 const type = (id: string, name: string, cost: number, tier: number, text: string): Unlock =>
   ({ id: `type-${id}`, group: "types", name, cost: price(cost, tier), tier, max: 1, describe: () => text, special: id as Unlock["special"] });
+const colour = (index: number, name: string, cost: number, tier: number): Unlock => ({
+  id: `colour-${index}`, group: "types", name, cost: price(cost, tier), tier, max: 1, colour: index,
+  needs: index > 1 ? `colour-${index - 1}` : undefined,
+  describe: () => `Joins every batch and pays ×${colourValue(index)}. More colours pay more, but a wave only pops its own colour.`,
+});
 const gadget = (id: string, kind: GadgetKind, name: string, cost: number, tier: number, text: string): Unlock =>
   ({ id, group: "gadgets", name, cost: price(cost, tier), tier, max: 1, describe: () => text, gadget: kind });
 const hoop = (h: HoopType, name: string, cost: number, tier: number, charges: number, per: number, text: string): Unlock =>
@@ -197,8 +211,15 @@ const boost = (id: string, name: string, cost: number, tier: number, max: number
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-/** The 44 things to unlock besides the five machines and four sets of spikes: 53 in all. */
+/** The 49 things to unlock besides the five machines and four sets of spikes: 58 in all. */
 export const UNLOCKS: Unlock[] = [
+  // colours: bubbles start clear; each colour pays double the one before and must be unlocked in turn
+  colour(1, "Blue bubbles", 20, 0),
+  colour(2, "Green bubbles", 60, 1),
+  colour(3, "Purple bubbles", 200, 2),
+  colour(4, "Orange bubbles", 700, 3),
+  colour(5, "Pink bubbles", 2500, 4),
+
   // bubble types: each takes the shape of its power
   type("gold", "Gem bubble", 40, 0, "Cut like a gem. Pays ×15."),
   type("bonus", "Star bubble", 60, 0, "Star shaped. Pays ×4."),
@@ -209,7 +230,7 @@ export const UNLOCKS: Unlock[] = [
   type("clock", "Clock bubble", 6000, 3, "An alarm clock. It ripens three times as fast."),
   type("magnet", "Magnet bubble", 8000, 3, "A horseshoe magnet. It drags its own colour along with it."),
   type("ghost", "Ghost bubble", 60000, 4, "A ghost. It drifts through the spike wall once and comes round again."),
-  type("rainbow", "Rainbow bubble", 90000, 4, "Striped. Its wave pops every colour."),
+  type("rainbow", "Rainbow bubble", 90000, 4, "Striped. Its wave pops every colour, and it pays like your best colour."),
 
   // gadgets: placed in the arena, dragged anywhere, tapped to turn
   gadget("fan", "fan", "Fan", 12, 0, "Blows bubbles the way it points. Tap it to turn it."),
@@ -225,7 +246,7 @@ export const UNLOCKS: Unlock[] = [
   gadget("portal", "portal", "Portal", 70000, 4, "In at the blue end, out at the orange. A bubble can take it twice."),
 
   // hoops: a bubble that flies through is changed, while the hoop has charges
-  hoop("paint", "Paint hoop", 30, 0, 5, 3, "Recolours bubbles. Tap it to change its colour."),
+  hoop("paint", "Paint hoop", 30, 0, 5, 3, "Paints bubbles one of the colours you own. Tap it to change its colour."),
   hoop("pump", "Pump hoop", 90, 1, 4, 2, "Inflates bubbles: bigger bubble, bigger wave."),
   hoop("star", "Star hoop", 220, 1, 3, 1, "Turns plain bubbles into stars."),
   hoop("gilding", "Gem hoop", 700, 2, 2, 1, "Turns plain bubbles into gems."),
