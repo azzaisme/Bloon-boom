@@ -60,7 +60,7 @@ async function play(seed: number, minutes: number) {
 describe("pacing", () => {
   it("a plain bot reaches each machine at a sensible pace", async () => {
     // luck swings a single run a lot (one early rainbow or gem), so judge the middle of several
-    const runs = [];
+    const runs: Awaited<ReturnType<typeof play>>[] = [];
     for (const seed of [11, 12, 13, 14, 15]) runs.push(await play(seed, 100));
     for (const r of runs) {
       console.log("minutes to each machine:", r.tierAt.map((t) => t.toFixed(1)).join(", "), "| unlocked", r.g.collected(), "| lifetime", r.g.stats.lifetimePoints);
