@@ -337,9 +337,6 @@ def dumb_hub(t):
     """The hub the blades turn on, and the fan's face: cross-eyed, tongue out."""
     blob(oval(4.5, 15, 4.6, 6.5, 14), "#ff6a9c", t, 2.6)
     disc(0, 0, 15.5, "#fffdf2", t, 4.5)
-    fill(oval(-4, -2.5, 3.6, 5, 12), INK, t)
-    fill(oval(5, -2, 2.8, 3.8, 12), INK, t)
-    line(arc(0, 3.5, 7.5, 0.35, math.pi - 0.35, 8), t, 2.4)
 
 
 def fan_blades(t):
@@ -403,9 +400,6 @@ def lamp_sun(t):
         line(pts, t, 8)
         line(pts, t, 3.5, "#ffe45c")
     disc(0, 0, 18, "#ffe45c", t, 5)
-    for sx in (-1, 1):
-        fill(oval(sx * 6, -3, 2.4, 3.6, 10), INK, t)
-    line(spline([(-6, 5), (0, 9), (6, 5)], False), t, 2.6)
 
 
 def flake(t):
@@ -427,9 +421,6 @@ def cactus(t):
     blob(rrect(-16, -26, 32, 52, 15), "#4fae7a", t, 5)
     line([(-6, -20), (-7, 18)], t, 2.2, "#368259")
     line([(6, -20), (7, 18)], t, 2.2, "#368259")
-    for sx in (-1, 1):
-        fill(oval(sx * 6, -5, 2.6, 4, 10), INK, t)
-    line([(-6, 7), (0, 5), (6, 7)], t, 2.6)
     disc(3, -27, 5.5, "#ff6a9c", t, 3.5, 12)
 
 
@@ -727,18 +718,25 @@ def ui_things():
 # ------------------------------------------------------------------ the silly gadgets
 # Each has the cross-eyed look of something that should not be here.
 
-def derp(t, x, y, s=1.0, gap=9.0):
-    """Two eyes of different sizes, looking at each other."""
-    for dx, rx, ry, px in ((-gap, 6.5, 8, 2.2), (gap, 4.8, 6, -1.8)):
-        blob(oval(x + dx * s, y, rx * s, ry * s, 16), "#fffdf2", t, 2.6)
-        fill(oval(x + (dx + px) * s, y + 0.8 * s, 2.5 * s, 3.2 * s, 10), INK, t)
+def face_eyes(shut):
+    """The one face everything wears, first drawn on the cactus: two tall ink eyes.  Shut, they are two short lines."""
+    def draw(t):
+        for sx in (-1, 1):
+            if shut:
+                line([(sx * 6 - 3, 0.5), (sx * 6, 1.6), (sx * 6 + 3, 0.5)], t, 2.2)
+            else:
+                fill(oval(sx * 6, 0, 2.6, 4, 14), INK, t)
+    return draw
+
+
+def face_mouth(t):
+    line([(-6, 1), (0, -1), (6, 1)], t, 2.6)
 
 
 def duck(t):
     blob(spline([(-28, 6), (-22, -6), (-4, -2), (16, -4), (30, -14), (28, 10), (14, 26), (-12, 26)], True, 8), "#ffd447", t, 5)
     disc(-8, -14, 17, "#ffd447", t, 5)
     blob(spline([(-24, -14), (-38, -10), (-36, -4), (-22, -6)], True, 6), "#ff8a2e", t, 3.5)
-    derp(t, -9, -18, 0.8, 7)
     line(arc(10, 8, 12, 0.3, 2.2, 8), t, 2.6, "#d9a51c")
     fill(oval(-14, -26, 5, 2.6, 10), "#fffdf2bb", t.at(0, 0, rot=-30))
 
@@ -762,8 +760,6 @@ def banana(t):
         fill(spline([(-2, 4), (-4, 18), (0, 28), (3, 18), (2, 4)], True, 6), "#fff6c2", b)
     blob(rrect(-6, -16, 12, 20, 5), "#ffd447", t, 4)
     blob(rrect(-3.5, -22, 7, 7, 2), "#6b4a2e", t, 3)
-    for x in (-3, 3):
-        fill(oval(x, -6, 1.6, 2.2, 8), INK, t)
 
 
 def cat(t):
@@ -773,9 +769,6 @@ def cat(t):
     blob(oval(0, 0, 30, 26, 34, wobble=0.015), "#f29a3e", t, 5)
     for x in (-10, 0, 10):
         line([(x, -24), (x * 0.9, -15)], t, 2.6, "#c9702a")
-    derp(t, 0, -4, 1.0, 11)
-    blob([(-4, 6), (4, 6), (0, 11)], "#ff6a9c", t, 2.4)
-    line(spline([(-8, 15), (-3, 17), (0, 12), (3, 17), (8, 15)], False, 6), t, 2.4)
     for sx in (-1, 1):
         for dy in (-3, 3):
             line([(sx * 14, 12 + dy * 0.4), (sx * 34, 10 + dy * 2)], t, 1.6)
@@ -790,8 +783,6 @@ def toaster(t):
     blob(rrect(-30, -16, 60, 44, 10), "#c9d2e3", t, 5)
     fill(rrect(-25, -12, 20, 5, 2), "#fffdf2cc", t)
     line([(-20, -16), (20, -16)], t, 3.5)
-    derp(t, -4, 2, 0.95, 10)
-    line(arc(-4, 12, 10, 0.3, math.pi - 0.3, 8), t, 2.6)
     blob(rrect(31, -6, 7, 12, 3), "#d9503f", t, 3)
     for x in (-20, 20):
         blob(rrect(x - 5, 27, 10, 6, 2), "#3a3f58", t, 3)
@@ -805,8 +796,6 @@ def dryer(t):
     blob(oval(33, 0, 5, 14, 18), "#3a3f58", t, 4)
     for y in (-7, 0, 7):
         line([(31, y), (35, y)], t, 1.8, "#c9d2e3")
-    derp(t, -6, -4, 0.9, 10)
-    line(arc(-6, 6, 9, 0.3, math.pi - 0.3, 8), t, 2.6)
     fill(oval(-16, -15, 8, 2.6, 10), "#fffdf2aa", t.at(0, 0, rot=-8))
 
 
@@ -814,8 +803,6 @@ def cushion(t):
     blob(spline([(20, -10), (36, -16), (40, -8), (26, 0)], True, 6), "#d9503f", t, 4)
     blob(oval(-4, 4, 30, 24, 34, wobble=0.03), "#ff6a9c", t, 5)
     line(oval(-4, 4, 21, 16, 26), t, 2.2, "#c93f6f")
-    derp(t, -6, 0, 0.95, 10)
-    blob(oval(-6, 14, 5, 4, 12), "#7a2438", t, 2.6)
     fill(oval(-18, -12, 8, 3, 10), "#fffdf2aa", t.at(0, 0, rot=-25))
 
 
@@ -826,7 +813,6 @@ def pig(t):
         blob([(sx * 12, -20), (sx * 26, -30), (sx * 24, -12)], "#ff8fb0", t, 4)
     blob(oval(0, 2, 32, 25, 34, wobble=0.015), "#ffa9c2", t, 5)
     blob(rrect(-9, -24, 18, 5, 2), "#7a2438", t, 2.6)
-    derp(t, -2, -6, 0.9, 12)
     blob(oval(-2, 9, 11, 8, 18), "#ff7fa3", t, 3.5)
     for x in (-6, 2):
         fill(oval(x, 9, 2, 3, 8), "#7a2438", t)
@@ -845,11 +831,8 @@ def disco(t):
         line([(-w, y), (w, y)], t, 1.6, "#8d93a8")
     for x, y, c in ((-12, -8, "#ff6a9c"), (8, -12, "#3fc4ee"), (-4, 8, "#ffe45c"), (14, 6, "#5fd98a"), (-14, 14, "#a877f2")):
         fill(rrect(x - 4, y - 4, 8, 8, 1.5), c, t)
-    # sunglasses, because of course
-    for x in (-9, 9):
-        blob(rrect(x - 8, -4, 16, 10, 4), "#17122b", t, 2)
-    line([(-1, -1), (1, -1)], t, 2.4)
-    line(arc(0, 14, 7, 0.3, math.pi - 0.3, 6), t, 2.4)
+    # a clear patch for its face
+    fill(oval(0, 3, 15, 12, 20), "#e6ebf5", t)
 
 
 def gnome(t):
@@ -857,10 +840,7 @@ def gnome(t):
     blob(spline([(-19, -2), (-17, 16), (-8, 28), (0, 31), (8, 28), (17, 16), (19, -2)], True, 7), "#fffdf2", t, 4.5)
     blob(oval(0, -6, 17, 12, 22), "#f6c9a4", t, 4)
     blob(spline([(-21, -8), (-10, -24), (2, -40), (10, -24), (21, -8), (0, -12)], True, 7), "#d9503f", t, 5)
-    for x in (-7, 7):
-        fill(oval(x, -6, 2, 2.8, 8), INK, t)
-    blob(oval(0, 0, 6, 5, 12), "#f29a8a", t, 2.6)
-    line(arc(0, 6, 7, 0.4, math.pi - 0.4, 6), t, 2.2, "#c9cee0")
+    blob(oval(0, 1, 6, 5, 12), "#f29a8a", t, 2.6)
 
 
 # ------------------------------------------------------------------ the backdrop
@@ -894,14 +874,9 @@ def sky_rays(t):
 def sky_sun(t):
     blob(oval(0, 0, 50, 50, 44, wobble=0.012), "#ffe45c", t, 5, SUN_LINE)
     fill(oval(-16, -20, 20, 12, 20), "#fff9c9aa", t.at(0, 0, rot=-30))
-    # a wide-awake face: two pie eyes, cheeks and a grin
-    for x in (-16, 16):
-        fill(oval(x, -6, 7.5, 10.5, 20), "#fffdf2", t)
-        pie_eye(x + 1, -5, 5.2, 8, t, look=-0.7)
-    for x in (-29, 29):
-        fill(oval(x, 12, 7, 4.5, 14), "#ff8a6caa", t)
-    line(arc(0, 6, 20, 0.35, math.pi - 0.35, 12), t, 3.6)
-    fill(arc(0, 14, 11, 0.2, math.pi - 0.2, 10), "#d9503f", t)
+    # cheeks; its eyes and mouth are the shared face, laid on by the game so it can blink
+    for x in (-30, 30):
+        fill(oval(x, 10, 7, 4.5, 14), "#ff8a6caa", t)
 
 
 def sky_cloud(kind):
@@ -976,7 +951,8 @@ def things():
     for level in range(5):
         out += [(f"spike-{level}-0", 40, 48, 2, spike(level, 0)), (f"spike-{level}-1", 40, 48, 2, spike(level, 1)),
                 (f"wall-{level}", 38, 126, 2, wall(level))]
-    out += [("fan-body", 76, 76, 2, fan_body), ("duck", 84, 70, 2, duck), ("trampoline", 80, 44, 2, trampoline), ("banana", 80, 80, 2, banana),
+    out += [("fan-body", 76, 76, 2, fan_body), ("face-eyes", 22, 12, 6, face_eyes(False)), ("face-shut", 22, 12, 6, face_eyes(True)), ("face-mouth", 18, 8, 6, face_mouth),
+            ("duck", 84, 70, 2, duck), ("trampoline", 80, 44, 2, trampoline), ("banana", 80, 80, 2, banana),
             ("cat", 80, 76, 2, cat), ("toaster", 84, 76, 2, toaster), ("dryer", 84, 84, 2, dryer), ("cushion", 92, 68, 2, cushion),
             ("pig", 88, 72, 2, pig), ("disco", 64, 84, 2, disco), ("gnome", 52, 84, 2, gnome),
             ("zone-disco", 250, 250, 1, zone(120, "#ff6a9c18", "#a877f299")), ("zone-gnome", 270, 270, 1, zone(130, "#5fd98a14", "#3b8f5299")),

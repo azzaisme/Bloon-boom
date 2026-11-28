@@ -329,6 +329,12 @@ export class View {
     const m = Math.min(1.25, Math.max(0.7, sky / 520));
     A.draw(ctx, "sky-rays", left + wide * 0.82, sky * 0.2, { sx: m, sy: m, rot: t * 0.12 });
     A.draw(ctx, "sky-sun", left + wide * 0.82, sky * 0.2 + Math.sin(t * 1.1) * 2, { sx: m, sy: m, rot: Math.sin(t * 0.7) * 0.06 });
+    ctx.save();
+    ctx.translate(left + wide * 0.82, sky * 0.2 + Math.sin(t * 1.1) * 2);
+    ctx.rotate(Math.sin(t * 0.7) * 0.06);
+    ctx.scale(m, m);
+    this.drawFace(FACE.sun, 77, t);
+    ctx.restore();
     // clouds drift across and come back round; a gust hurries them
     const clouds: [number, number, number, number, number][] = [[0.1, 0.13, 1.1, 0, 1], [0.45, 0.3, 0.8, 1, 0.7], [0.72, 0.4, 0.95, 0, 0.85], [0.3, 0.5, 0.65, 1, 0.55]];
     const span = wide + 320;
@@ -575,6 +581,17 @@ export class View {
     }
   }
 
+  /** The one face everything wears, laid over a drawing at the current transform.  It blinks, each on its own beat. */
+  private drawFace(f: Face, id: number, t: number): void {
+    const A = this.atlas;
+    const every = 2.6 + 2.8 * hash(id * 3 + 1);
+    const at = (t + 9 * hash(id * 7 + 2)) % every;
+    // now and then a double blink
+    const shut = !this.reducedMotion && (at < 0.13 || (hash(id + Math.floor(t / every) * 13) < 0.3 && at > 0.26 && at < 0.38));
+    A.draw(this.ctx, shut ? "face-shut" : "face-eyes", f.x, f.y, { sx: f.s, sy: f.s });
+    if (f.mouth) A.draw(this.ctx, "face-mouth", f.x, f.y + 12 * f.s, { sx: f.s, sy: f.s });
+  }
+
   private drawGadget(game: Game, g: Gadget, layer: "under" | "over"): void {
     if (g.stowed) return;
     const ctx = this.ctx;
@@ -639,29 +656,18 @@ export class View {
         A.draw(ctx, "dumb-stand", 0, 0);
         A.draw(ctx, "dumb-blades", 0, 0, { rot: t * 7 });
         A.draw(ctx, "dumb-hub", 0, 0, { rot: loll });
+        ctx.save();
+        ctx.rotate(loll);
+        this.drawFace(FACE.dumbfan, g.id, t);
+        ctx.restore();
         break;
       }
-      case "bumper":
-        A.draw(ctx, bump > 0 ? "bumper-lit" : "bumper", 0, 0, { sx: 1 + bump * 0.25, sy: 1 + bump * 0.25 });
-        break;
       case "wall":
         A.draw(ctx, "plank", 0, 0, { rot: g.angle });
-        break;
-      case "vortex":
-        A.draw(ctx, "zone-vortex", 0, 0);
-        A.draw(ctx, "vortex-swirl", 0, 0, { rot: t * 1.6 });
-        A.draw(ctx, "vortex-core", 0, 0);
-        break;
-      case "lamp":
-        A.draw(ctx, "zone-lamp", 0, 0);
-        A.draw(ctx, "lamp-sun", 0, 0, { rot: Math.sin(t * 1.4) * 0.18 });
-        break;
-      case "freezer":
-        A.draw(ctx, "zone-freezer", 0, 0);
-        A.draw(ctx, "flake", 0, 0, { rot: t * 0.4 });
-        break;
-      case "cactus":
-        A.draw(ctx, "cactus", 0, 0);
+        ctx.save();
+        ctx.rotate(g.angle);
+        this.drawFace(FACE.wall, g.id, t);
+        ctx.restore();
         break;
       case "dryer": {
         // hot air the way it points
@@ -676,43 +682,46 @@ export class View {
           ctx.lineTo(94 + o, i * 20);
           ctx.stroke();
         }
-        // kept the right way up when it points left
-        const up = Math.cos(g.angle) < -0.01 ? -1 : 1;
-        A.draw(ctx, "dryer", 0, 0, { sy: up, sx: 1 + bump * 0.15 });
+        // kept the right way up when it points left, and it shivers with its own motor
+        if (Math.cos(g.angle) < -0.01) ctx.scale(1, -1);
+        ctx.translate(Math.sin(t * 43) * 0.9, Math.cos(t * 37) * 0.6);
+        A.draw(ctx, "dryer", 0, 0, { sx: 1 + bump * 0.15 });
+        this.drawFace(FACE.dryer, g.id, t);
         ctx.restore();
         break;
       }
-      case "disco":
-        A.draw(ctx, "zone-disco", 0, 0, { rot: t * 0.5 });
-        A.draw(ctx, "disco", 0, 0, { rot: Math.sin(t * 2) * 0.12, sx: 1 + bump * 0.15, sy: 1 + bump * 0.15 });
+      default: {
+        // everything else is one drawing with a face: its patch of light or water first, then the thing itself, doing its own
+        // small silly move, squashed by whatever just hit it
+        if (g.kind === "vortex") {
+          A.draw(ctx, "zone-vortex", 0, 0);
+          A.draw(ctx, "vortex-swirl", 0, 0, { rot: t * 1.6 });
+        } else if (g.kind === "lamp" || g.kind === "freezer" || g.kind === "disco" || g.kind === "gnome") {
+          A.draw(ctx, `zone-${g.kind}`, 0, 0, { rot: g.kind === "disco" ? t * 0.5 : 0 });
+        }
+        const m = idle(g.kind, t, g.id);
+        ctx.save();
+        ctx.translate(m.dx, m.dy);
+        ctx.rotate(m.rot);
+        const sx = m.sx * (1 + bump * 0.22);
+        let sy = m.sy * (1 - bump * 0.18);
+        // a whoopee cushion lies flat right after it has let rip, then fills again
+        if (g.kind === "cushion" && (g.wait ?? 0) > 0) sy *= 0.55 + 0.45 * (1 - (g.wait ?? 0) / GADGET.cushionWait);
+        ctx.scale(sx, sy);
+        const name = g.kind === "bumper" ? (bump > 0 ? "bumper-lit" : "bumper") : g.kind === "vortex" ? "vortex-core"
+          : g.kind === "lamp" ? "lamp-sun" : g.kind === "freezer" ? "flake" : g.kind;
+        A.draw(ctx, name, 0, 0);
+        const f = FACE[g.kind];
+        if (f) this.drawFace(f, g.id, t);
+        ctx.restore();
         break;
-      case "gnome":
-        A.draw(ctx, "zone-gnome", 0, 0);
-        A.draw(ctx, "gnome", 0, 0);
-        break;
-      case "cushion":
-        // flat right after it has let rip, then filling again
-        A.draw(ctx, "cushion", 0, 0, { sx: 1 + bump * 0.2, sy: (g.wait ?? 0) > 0 ? 0.55 + 0.45 * (1 - (g.wait ?? 0) / GADGET.cushionWait) : 1 });
-        break;
-      case "duck":
-      case "pig":
-      case "cat":
-      case "toaster":
-      case "banana":
-        // squashed by whatever just hit it
-        A.draw(ctx, g.kind, 0, 0, { sx: 1 + bump * 0.22, sy: 1 - bump * 0.18, rot: g.kind === "cat" ? Math.sin(t * 1.3 + g.id) * 0.06 : 0 });
-        break;
-      case "trampoline":
-        A.draw(ctx, "trampoline", 0, bump * 5, { sy: 1 - bump * 0.3 });
-        break;
+      }
       case "portal": {
         A.draw(ctx, "portal-in", 0, 0);
         const q = game.gadgetPos(g, true);
         A.draw(ctx, "portal-out", q.x - x, q.y - y);
         break;
       }
-      default:
-        break;
     }
     ctx.restore();
   }
@@ -887,6 +896,57 @@ export class View {
     ctx.fillText(text, 0, 0);
     ctx.restore();
   }
+}
+
+/** Where the shared face sits on a drawing, how big, and whether it has room for the mouth. */
+interface Face { x: number; y: number; s: number; mouth: boolean }
+const FACE: Record<string, Face> = {
+  cactus: { x: 0, y: -5, s: 1, mouth: true },
+  sun: { x: 0, y: -8, s: 2.5, mouth: true },
+  lamp: { x: 0, y: -4, s: 0.95, mouth: true },
+  dumbfan: { x: 0, y: -4, s: 0.85, mouth: true },
+  dryer: { x: -6, y: -6, s: 1.15, mouth: true },
+  bumper: { x: 0, y: -3, s: 0.72, mouth: true },
+  wall: { x: 0, y: 0, s: 0.85, mouth: false },
+  vortex: { x: 0, y: -3, s: 0.78, mouth: true },
+  duck: { x: -9, y: -17, s: 1, mouth: false },
+  trampoline: { x: 0, y: -9, s: 0.8, mouth: false },
+  banana: { x: 0, y: -8, s: 0.6, mouth: true },
+  cat: { x: 0, y: -6, s: 1.3, mouth: true },
+  toaster: { x: -3, y: 0, s: 1.3, mouth: true },
+  cushion: { x: -5, y: -2, s: 1.3, mouth: true },
+  pig: { x: -2, y: -8, s: 1.25, mouth: false },
+  disco: { x: 0, y: -3, s: 1.1, mouth: true },
+  gnome: { x: 0, y: -8, s: 0.85, mouth: false },
+};
+
+/** Each gadget's own small silly move while nothing is happening to it. */
+function idle(kind: string, t: number, id: number): { dx: number; dy: number; rot: number; sx: number; sy: number } {
+  const p = t + id * 1.7;
+  const m = { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 };
+  /** A quick hop every so many seconds. */
+  const hop = (every: number, high: number) => {
+    const u = p % every;
+    return u < 0.36 ? -high * Math.sin((Math.PI * u) / 0.36) : 0;
+  };
+  switch (kind) {
+    case "bumper": m.sx = m.sy = 1 + 0.05 * Math.sin(p * 3.2); break; // breathes
+    case "cactus": m.rot = 0.12 * Math.sin(p * 1.7); break; // sways like a dashboard toy
+    case "duck": m.dy = 3 * Math.sin(p * 2.2); m.rot = 0.14 * Math.sin(p * 1.1); break; // bobs on water that is not there
+    case "trampoline": m.sy = 1 + 0.08 * Math.sin(p * 6); break; // twangs
+    case "banana": m.rot = 0.22 * Math.sin(p * 2.6); break; // wags
+    case "cat": m.rot = 0.07 * Math.sin(p * 1.3) + (p % 5 < 0.5 ? 0.3 * Math.sin((Math.PI * (p % 5)) / 0.5) : 0); break; // tilts its head
+    case "toaster": m.dy = hop(2.8, 9); m.sy = 1 + (m.dy ? 0.08 : 0); break; // pops
+    case "cushion": m.sx = 1 + 0.07 * Math.sin(p * 2); m.sy = 1 - 0.07 * Math.sin(p * 2); break; // wheezes
+    case "pig": m.rot = 0.1 * Math.sin(p * 2.1); m.dy = hop(3.6, 5); break; // trots on the spot
+    case "gnome": m.rot = 0.13 * Math.sin(p * 1.5); break; // rocks from foot to foot
+    case "disco": m.rot = 0.14 * Math.sin(p * 2); m.dy = 2 * Math.sin(p * 4); break; // swings on its string
+    case "lamp": m.rot = 0.18 * Math.sin(p * 1.4); m.sx = m.sy = 1 + 0.04 * Math.sin(p * 2.3); break; // beams
+    case "freezer": m.dx = 1.2 * Math.sin(p * 31); m.rot = 0.1 * Math.sin(p * 0.9); break; // shivers
+    case "vortex": m.dy = 2 * Math.sin(p * 2.4); m.rot = 0.15 * Math.sin(p * 3); break; // dizzy
+    default: break;
+  }
+  return m;
 }
 
 /** The weather: a gust every so many seconds, how long it lasts, and how fast clouds drift without and with one. */
