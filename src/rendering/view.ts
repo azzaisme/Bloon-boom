@@ -1,8 +1,8 @@
-import { COLOUR_HEX, GADGET, RAINBOW, RAINBOW_HEX, type HoopType, type Special } from "../config/balance";
+import { BUBBLE, COLOUR_HEX, GADGET, RAINBOW, RAINBOW_HEX, type HoopType, type Special } from "../config/balance";
 import type { Game } from "../game/game";
 import type { Bubble, Fx, Gadget } from "../game/types";
 import { WORLD_H, type Layout } from "../machine/layout";
-import { Atlas, BUBBLE_CELL } from "./atlas";
+import { Atlas, BUBBLE_CELL, shrunk } from "./atlas";
 import { colourHex, INK, shade } from "./bubbleSprites";
 import { drawMachine, type MachineState } from "./machine";
 
@@ -76,7 +76,8 @@ export class View {
     if (w === this.boxW && h === this.boxH) return 0;
     this.boxW = w;
     this.boxH = h;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // sharp, but never more pixels than a full HD screen: past that the eye gains little and every frame pays
+    const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2_100_000 / Math.max(1, w * h))));
     this.canvas.width = Math.max(1, Math.round(w * dpr));
     this.canvas.height = Math.max(1, Math.round(h * dpr));
     return w / Math.max(1, h);
@@ -172,15 +173,18 @@ export class View {
     const L = this.layout;
     const cw = this.canvas.width;
     const ch = this.canvas.height;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const bg = ctx.createLinearGradient(0, 0, 0, ch);
-    bg.addColorStop(0, "#22284a");
-    bg.addColorStop(1, "#13142a");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, cw, ch);
-
     const s = this.scale;
     const offX = (cw / s - L.w) / 2;
+    // the backdrop never changes between layouts: painted once, copied each frame
+    const key = `${cw}|${ch}|${s}|${L.w}|${L.h}|${L.floorY}|${L.arena.x}|${L.arena.y}|${L.arena.w}|${L.arena.h}`;
+    if (key !== this.backKey) {
+      this.backKey = key;
+      this.back.width = cw;
+      this.back.height = ch;
+      this.paintBackdrop(this.back.getContext("2d")!, cw, ch, offX);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this.back, 0, 0);
     let sx = 0;
     let sy = 0;
     if (this.shake > 0 && !this.reducedMotion) {
@@ -189,6 +193,38 @@ export class View {
     }
     ctx.setTransform(s, 0, 0, s, (offX + sx) * s, sy * s);
 
+    this.machine.tier = game.tier;
+    this.machine.pressure = game.pressure;
+    if (!this.atlas.ready()) return; // the sheets are still loading
+    this.atlas.fit(s, BUBBLE.maxRadius * 1.4);
+    drawMachine(ctx, L, this.machine, this.atlas);
+
+    this.drawSpikes(game.spikes);
+    for (const g of game.gadgets) this.drawGadget(game, g, "under");
+    this.drawBubbles(game);
+    for (const g of game.gadgets) this.drawGadget(game, g, "over");
+    this.drawCoins(game);
+    this.drawLlama(game);
+    this.drawFx();
+    this.drawScores();
+    this.drawHover(game);
+    if (game.combo.chain >= 3) this.drawCombo(game);
+  }
+
+  private back = document.createElement("canvas");
+  private backKey = "";
+
+  /** Sky, the pool of light, the floor and the film grain. */
+  private paintBackdrop(ctx: CanvasRenderingContext2D, cw: number, ch: number, offX: number): void {
+    const L = this.layout;
+    const s = this.scale;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const bg = ctx.createLinearGradient(0, 0, 0, ch);
+    bg.addColorStop(0, "#22284a");
+    bg.addColorStop(1, "#13142a");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.setTransform(s, 0, 0, s, offX * s, 0);
     // a soft pool of light where the bubbles live
     const a = L.arena;
     const glow = ctx.createRadialGradient(a.x + a.w * 0.5, a.y + a.h * 0.45, 0, a.x + a.w * 0.5, a.y + a.h * 0.45, Math.max(a.w, a.h) * 0.62);
@@ -205,23 +241,6 @@ export class View {
     ctx.lineTo(-offX, L.h);
     ctx.closePath();
     ctx.fill();
-
-    this.machine.tier = game.tier;
-    this.machine.pressure = game.pressure;
-    if (!this.atlas.ready()) return; // the sheets are still loading
-    drawMachine(ctx, L, this.machine, this.atlas);
-
-    this.drawSpikes(game.spikes);
-    for (const g of game.gadgets) this.drawGadget(game, g, "under");
-    this.drawBubbles(game);
-    for (const g of game.gadgets) this.drawGadget(game, g, "over");
-    this.drawCoins(game);
-    this.drawLlama(game);
-    this.drawFx();
-    this.drawScores();
-    this.drawHover(game);
-    if (game.combo.chain >= 3) this.drawCombo(game);
-
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (this.grain) {
       ctx.fillStyle = this.grain;
@@ -424,8 +443,20 @@ export class View {
     ctx.save();
     ctx.translate(footX, footY - hop);
     ctx.scale(1 - breathe + puff, 1 + breathe - puff);
-    ctx.drawImage(img, r.x - footX, r.y - footY, r.w, r.h);
+    ctx.drawImage(this.llamaAt(blow ? "blow" : "idle", img, r.w * this.scale, r.h * this.scale), r.x - footX, r.y - footY, r.w, r.h);
     ctx.restore();
+  }
+
+  private llamaSmall: Record<string, { w: number; img: HTMLCanvasElement }> = {};
+
+  /** The llama at the size it is shown, so the big drawing is shrunk once and not every frame. */
+  private llamaAt(pose: string, img: HTMLImageElement, w: number, h: number): CanvasImageSource {
+    if (!img.complete || !img.naturalWidth || w >= img.naturalWidth * 0.9) return img;
+    const have = this.llamaSmall[pose];
+    if (have && Math.abs(have.w - w) < w * 0.04) return have.img;
+    const made = shrunk(img, w * 1.1, h * 1.1);
+    this.llamaSmall[pose] = { w, img: made };
+    return made;
   }
 
   private drawFx(): void {
@@ -467,13 +498,18 @@ export class View {
       ctx.strokeStyle = shade(hex, 1.35);
       ctx.stroke();
       ctx.fillStyle = shade(hex, 1.2);
+      // all the drops of one pop go down in a single fill
+      ctx.beginPath();
       for (let i = 0; i < n; i++) {
         const ang = b.seed + (i * Math.PI * 2) / n + (i % 2) * 0.3;
         const rd = b.r * (0.85 + t * (0.9 + (i % 3) * 0.35));
-        ctx.beginPath();
-        ctx.arc(b.x + Math.cos(ang) * rd, b.y + Math.sin(ang) * rd + t * t * 22, Math.max(1.2, b.r * (0.07 + (i % 2) * 0.05) * (1 - t * 0.7)), 0, Math.PI * 2);
-        ctx.fill();
+        const dx = b.x + Math.cos(ang) * rd;
+        const dy = b.y + Math.sin(ang) * rd + t * t * 22;
+        const dr = Math.max(1.2, b.r * (0.07 + (i % 2) * 0.05) * (1 - t * 0.7));
+        ctx.moveTo(dx + dr, dy);
+        ctx.arc(dx, dy, dr, 0, Math.PI * 2);
       }
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
     for (const b of this.bolts) {
