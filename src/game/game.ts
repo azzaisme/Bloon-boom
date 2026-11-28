@@ -258,7 +258,11 @@ export class Game {
     this.edges();
     while (this.queue.length && this.queue[0].t <= this.time) this.run(this.queue.shift()!);
     if (this.combo.timer > 0 && (this.combo.timer -= h) <= 0 && this.queue.length === 0) this.endCombo();
-    else if (this.combo.timer <= 0 && this.combo.chain > 0 && this.queue.length > 0) this.combo.timer = 0.01;
+    else if (this.combo.timer <= 0 && this.combo.chain > 0) {
+      // the clock ran out while pops were still queued: end as soon as the queue is empty, or the count hangs on screen
+      if (this.queue.length > 0) this.combo.timer = 0.01;
+      else this.endCombo();
+    }
     if (this.bubbles.some((b) => b.life === "popped")) this.bubbles = this.bubbles.filter((b) => b.life !== "popped");
     if (this.born.length) {
       this.bubbles.push(...this.born);

@@ -96,4 +96,4 @@ The game opens on a menu (Play or Continue, Tutorial, Settings). The gear in the
 
 On the itch page: kind of project "HTML", tick "This file will be played in the browser" on the uploaded build, viewport 1280 x 720, and switch on the fullscreen button and "Mobile friendly" (landscape).
 
-Art for the page is in `itch/`: `cover.png` (630 x 500, with a 2x copy), `banner.png` (1920 x 480) and four screenshots. It is put together from the game's own klad drawings by `art/itch/art.html`; `node art/itch/render.cjs` renders it again (needs Playwright and a running `npm run preview`).
+Art for the page is in `itch/`: `cover.png` (630 x 500, with a 2x copy), `banner.png` (1920 x 480), four screenshots and three GIFs (blowing and collecting, chains, the menu; each under itch's 3 MB limit). It is put together from the game's own klad drawings by `art/itch/art.html`; `node art/itch/render.cjs` renders it again and `node art/itch/gifs.cjs` records the GIFs (both need Playwright and a running `npm run preview`; the GIFs also need ffmpeg).
