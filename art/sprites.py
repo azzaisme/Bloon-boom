@@ -317,23 +317,29 @@ def fan_body(t):
     line(oval(0, 0, 25, 25, 30), t, 2.5, "#2c7486")
 
 
-def dumb_body(t):
-    """The dumb fan's cage: a fan like the other one, in orange."""
-    disc(0, 0, 32, "#ffb83d", t, 5.5)
-    line(oval(0, 0, 25, 25, 30), t, 2.5, "#d98a1c")
+def dumb_stand(t):
+    """The dumb fan is a table fan: a neck and a heavy foot, drawn around the middle of its head."""
+    blob([(-6, 20), (6, 20), (8, 50), (-8, 50)], "#8d93a8", t, 4.5)
+    blob(spline([(-30, 60), (-26, 48), (0, 45), (26, 48), (30, 60), (0, 63)], True, 6), "#6f7590", t, 5)
+    fill(oval(-10, 51, 12, 2.6, 12), "#c9cee0aa", t)
 
 
-def dumb_face(t):
-    """Its face, drawn over the turning blades so it looks out from inside the fan."""
-    # eyes of two sizes, looking at each other
-    for x, y, rx, ry in ((-10, -9, 9.5, 11.5), (11, -8, 7, 8.5)):
-        blob(oval(x, y, rx, ry, 20), "#fffdf2", t, 3)
-    fill(oval(-5.5, -7, 3.6, 4.6, 12), INK, t)
-    fill(oval(8.5, -6.5, 3, 3.8, 12), INK, t)
-    # a slack grin with the tongue hanging out of one side
-    line(arc(0, 6, 15, 0.3, math.pi - 0.3, 10), t, 3.4)
-    blob(oval(7, 20, 5, 7, 14), "#ff6a9c", t, 2.8)
-    line([(7, 16), (7, 23)], t, 1.8, "#c93f6f")
+def dumb_blades(t):
+    """Four fat paddles, each leaning into the turn."""
+    for k in range(4):
+        b = t.at(0, 0, rot=k * 90)
+        blade = spline([(5, -6), (10, -26), (24, -35), (36, -26), (34, -10), (20, 0), (8, 5)], True, 8)
+        blob(blade, "#f2622e", b, 4.5)
+        fill(spline([(14, -22), (24, -29), (31, -23), (22, -18)], True, 6), "#ff8a55", b)
+
+
+def dumb_hub(t):
+    """The hub the blades turn on, and the fan's face: cross-eyed, tongue out."""
+    blob(oval(4.5, 15, 4.6, 6.5, 14), "#ff6a9c", t, 2.6)
+    disc(0, 0, 15.5, "#fffdf2", t, 4.5)
+    fill(oval(-4, -2.5, 3.6, 5, 12), INK, t)
+    fill(oval(5, -2, 2.8, 3.8, 12), INK, t)
+    line(arc(0, 3.5, 7.5, 0.35, math.pi - 0.35, 8), t, 2.4)
 
 
 def fan_blades(t):
@@ -831,7 +837,7 @@ def things():
     for level in range(5):
         out += [(f"spike-{level}-0", 40, 48, 2, spike(level, 0)), (f"spike-{level}-1", 40, 48, 2, spike(level, 1)),
                 (f"wall-{level}", 38, 126, 2, wall(level))]
-    out += [("fan-body", 76, 76, 2, fan_body), ("dumb-body", 76, 76, 2, dumb_body), ("dumb-face", 60, 66, 2, dumb_face), ("fan-blades", 60, 60, 2, fan_blades), ("fan-arrow", 30, 36, 2, fan_arrow),
+    out += [("fan-body", 76, 76, 2, fan_body), ("dumb-stand", 76, 136, 2, dumb_stand), ("dumb-blades", 84, 84, 2, dumb_blades), ("dumb-hub", 44, 52, 2, dumb_hub), ("fan-blades", 60, 60, 2, fan_blades), ("fan-arrow", 30, 36, 2, fan_arrow),
             ("bumper", 80, 80, 2, bumper(False)), ("bumper-lit", 80, 80, 2, bumper(True)), ("plank", 184, 30, 2, plank),
             ("zone-vortex", 340, 340, 1, zone(165, "#8a6cc91c", "#a877f288")), ("vortex-swirl", 320, 320, 1, vortex_swirl),
             ("vortex-core", 38, 38, 2, vortex_core),
