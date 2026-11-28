@@ -101,8 +101,8 @@ def outline(power, r):
     elif power == "bomb":
         pts = oval(0, 0.08 * r, r, r, 44, wobble=0.015)
     elif power == "lightning":
-        pts = dens(scaled([(0.28, -1.4), (0.78, -1.4), (0.22, -0.34), (0.9, -0.34), (-0.5, 1.4), (-0.2, 0.14),
-                           (-0.86, 0.14)], r), 6)
+        pts = dens(scaled([(0.05, -1.25), (0.72, -1.25), (0.3, -0.3), (0.95, -0.3), (-0.45, 1.3), (-0.08, 0.26),
+                           (-0.92, 0.26)], r), 6)
     elif power == "heart":
         p = lambda x, y: (x * r, y * r)
         pts = (cubic(p(0, 1.12), p(-0.5, 0.7), p(-1.25, 0.2), p(-1.2, -0.4))
@@ -129,11 +129,23 @@ def outline(power, r):
         pts = oval(0, 0.1 * r, 0.96 * r, 0.96 * r, 44, wobble=0.012)
     else:
         pts = oval(0, 0, r, r, 44, wobble=0.022)
+    if power in ROUND:
+        # soap has no corners: points are rounded off, notches filled in, and thin shapes puffed up
+        cut, puff, fill_in = ROUND[power]
+        g = Polygon(pts).buffer(0).buffer(-cut * r, 10).buffer((cut + puff) * r, 10).buffer(fill_in * r, 10).buffer(-fill_in * r, 10)
+        g = max(getattr(g, "geoms", [g]), key=lambda p: p.area)
+        ring = g.exterior
+        n = max(48, int(ring.length / (r * 0.09)))
+        pts = [ring.interpolate(k / n, normalized=True).coords[0] for k in range(n)]
     return clockwise(pts)
 
 
+# how far each shape's points are rounded off, how much it is puffed up, and how far its notches are filled (in r)
+ROUND = {"gold": (0.2, 0.0, 0.1), "bonus": (0.16, 0.03, 0.16), "lightning": (0.04, 0.13, 0.07), "magnet": (0.14, 0.0, 0.0),
+         "ghost": (0.1, 0.0, 0.08), "twin": (0.0, 0.0, 0.16), "heart": (0.05, 0.0, 0.1)}
+
 FACE = {"normal": (0, 0, 1), "gold": (0, -0.2, 0.82), "bonus": (0, 0.05, 0.72), "bomb": (0, 0.08, 0.95),
-        "lightning": (0.02, -0.08, 0.5), "heart": (0, -0.12, 0.85), "ghost": (0, -0.2, 0.9), "clock": (0, 0.1, 0.8),
+        "lightning": (0.0, -0.1, 0.58), "heart": (0, -0.12, 0.85), "ghost": (0, -0.2, 0.9), "clock": (0, 0.1, 0.8),
         "magnet": (0, -0.62, 0.52), "twin": (-0.5, 0, 0.6)}
 SHINE = {"magnet": (-0.7, -0.74, 0.55), "lightning": (0.3, -0.95, 0.5), "twin": (-0.82, -0.36, 0.6),
          "bonus": (-0.2, -0.62, 0.6), "gold": (-0.5, -0.68, 0.6), "heart": (-0.6, -0.5, 0.8), "ghost": (-0.42, -0.62, 0.9)}
@@ -232,7 +244,7 @@ def power_bubble(r, colour, power, mood, t):
     elif power == "magnet":
         for sx in (-1, 1):
             x0 = 0.42 * r if sx > 0 else -1.12 * r
-            blob(dens([(x0, 0.72 * r), (x0 + 0.7 * r, 0.72 * r), (x0 + 0.7 * r, 1.1 * r), (x0, 1.1 * r)], 4), "#f4ead0", t, lw * 0.9)
+            blob(rrect(x0, 0.72 * r, 0.7 * r, 0.4 * r, 0.14 * r), "#f4ead0", t, lw * 0.9)
 
 
 # ------------------------------------------------------------------ things
