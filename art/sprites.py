@@ -16,7 +16,7 @@ from shapely.affinity import translate as sh_translate
 from shapely.geometry import Point, Polygon
 from shapely.geometry import box as sh_box
 
-from kit import INK, OUT, RAINBOW, T, blob, bubble_face, emit, fill, ink, oval, rng, shade, spline, star_pts
+from kit import INK, OUT, RAINBOW, T, blob, bubble_face, emit, fill, ink, oval, pie_eye, rng, shade, spline, star_pts
 
 COLOURS = ["#dfeaf7", "#3fc4ee", "#5fd98a", "#a877f2", "#ffab3d", "#ff6a9c"]  # clear first
 RAINBOW_INDEX = len(COLOURS)
@@ -700,7 +700,7 @@ def ui_things():
 
 
 # ------------------------------------------------------------------ the backdrop
-# Night over soapy hills.  Painted in the colours of the dark, so nothing here competes with a bubble.
+# A bright day over green hills.  Outlines here are softer than the ink, so the scenery sits behind the bubbles.
 
 def lumps(circles, flat=None):
     """Circles melted into one outline; flat cuts everything below that line off."""
@@ -712,17 +712,32 @@ def lumps(circles, flat=None):
     return list(g.exterior.coords)[:-1]
 
 
-def sky_moon(t):
-    fill(oval(0, 0, 92, 92, 50), "#8f9ad60a", t)
-    fill(oval(0, 0, 72, 72, 50), "#8f9ad60d", t)
-    g = Point(0, 0).buffer(56, 40).difference(Point(26, -12).buffer(50, 40))
-    pts = list(g.exterior.coords)[:-1]
-    blob(pts, "#e6dca4", t, 5)
-    # asleep: one shut eye, a cheek and a small smile
-    line(arc(-30, -4, 9, 0.25, math.pi - 0.25, 8), t, 3.4)
-    fill(oval(-36, 12, 6.5, 4.5, 14), "#e59a8e99", t)
-    line(arc(-25, 14, 9, 0.5, 1.9, 6), t, 3)
-    line(arc(0, 0, 47, math.pi * 0.86, math.pi * 1.16, 8), t, 3.5, "#fbf6d2")
+SUN_LINE = "#c7741c"
+
+
+def sky_rays(t):
+    """The sun's rays, on their own so they can turn behind its face."""
+    fill(oval(0, 0, 100, 100, 50), "#fff6b022", t)
+    for i in range(12):
+        a = i * math.pi / 6
+        long = 88 if i % 2 == 0 else 74
+        tip = (long * math.cos(a), long * math.sin(a))
+        l, r = a - 0.15, a + 0.15
+        pts = [(54 * math.cos(l), 54 * math.sin(l)), tip, (54 * math.cos(r), 54 * math.sin(r))]
+        blob(pts, "#ffd447" if i % 2 == 0 else "#ffb83d", t, 4, SUN_LINE)
+
+
+def sky_sun(t):
+    blob(oval(0, 0, 50, 50, 44, wobble=0.012), "#ffe45c", t, 5, SUN_LINE)
+    fill(oval(-16, -20, 20, 12, 20), "#fff9c9aa", t.at(0, 0, rot=-30))
+    # a wide-awake face: two pie eyes, cheeks and a grin
+    for x in (-16, 16):
+        fill(oval(x, -6, 7.5, 10.5, 20), "#fffdf2", t)
+        pie_eye(x + 1, -5, 5.2, 8, t, look=-0.7)
+    for x in (-29, 29):
+        fill(oval(x, 12, 7, 4.5, 14), "#ff8a6caa", t)
+    line(arc(0, 6, 20, 0.35, math.pi - 0.35, 12), t, 3.6)
+    fill(arc(0, 14, 11, 0.2, math.pi - 0.2, 10), "#d9503f", t)
 
 
 def sky_cloud(kind):
@@ -731,26 +746,24 @@ def sky_cloud(kind):
 
     def draw(t):
         pts = lumps(shapes[kind], 32)
-        blob(pts, "#333c69", t, 4.5)
+        fill(pts, "#ffffff", t)
+        # the shaded underside: the same shape, slid down and cut to the cloud
+        g = Polygon(pts)
+        under = g.intersection(sh_translate(g, 0, 20)).intersection(sh_box(-2000, 12, 2000, 2000))
+        for ring in ([under] if under.geom_type == "Polygon" else list(under.geoms)):
+            if ring.geom_type == "Polygon" and not ring.is_empty:
+                fill(list(ring.exterior.coords)[:-1], "#d3e8fb", t)
+        ink(pts, t, 4.5, "#5b86bd", closed=True)
         for x, y, r in shapes[kind][1:3]:
-            line(arc(x, y, r - 9, math.pi * 1.1, math.pi * 1.5, 7), t, 3.2, "#46508299")
+            line(arc(x, y, r - 9, math.pi * 1.1, math.pi * 1.5, 7), t, 3.2, "#bcd9f5")
     return draw
 
 
-def sky_twinkle(t):
-    pts = []
-    for i in range(8):
-        a = -math.pi / 2 + i * math.pi / 4
-        r = 13 if i % 2 == 0 else 3.2
-        pts.append((r * math.cos(a), r * math.sin(a)))
-    fill(pts, "#f4ead0", t)
-
-
-def sky_hill(body, stripe):
+def sky_hill(body, stripe, edge):
     def draw(t):
         top = [(-250 + 500 * i / 40, 70 - 132 * math.sin(math.pi * i / 40) ** 0.8) for i in range(41)]
         fill(top + [(250, 74), (-250, 74)], body, t)
-        line(top, t, 5)
+        line(top, t, 5, edge)
         for k in (0.34, 0.6):  # the lie of the land
             ridge = [(x * (1 - k * 0.5) + 30 * k, y + (70 - y) * k) for x, y in top[6:35]]
             line(ridge, t, 3, stripe)
@@ -760,11 +773,35 @@ def sky_hill(body, stripe):
 def sky_suds(t):
     circles = [(-118, 20, 24), (-84, 6, 30), (-40, 12, 26), (0, -2, 34), (44, 10, 28), (84, 4, 26), (120, 20, 22)]
     pts = lumps(circles, 30)
-    blob(pts, "#2c3665", t, 4.5)
+    blob(pts, "#f4fbff", t, 4.5, "#5b86bd")
     for x, y, r in circles[1::2]:
-        line(arc(x, y, r - 8, math.pi * 1.1, math.pi * 1.55, 7), t, 3, "#4a568c")
+        line(arc(x, y, r - 8, math.pi * 1.1, math.pi * 1.55, 7), t, 3, "#bcd9f5")
     for x, y, r in ((-62, 16, 6), (22, 14, 7), (66, 18, 5), (-12, 20, 4)):
-        line(oval(x, y, r, r, 14), t, 2.2, "#4a568c")
+        line(oval(x, y, r, r, 14), t, 2.2, "#8fb8e6")
+
+
+def sky_gust(t):
+    """A puff of wind: two streaks, the upper one curling over at its end."""
+    curl = [(-120, 0), (-60, -4), (0, -2), (50, -6), (78, -18), (72, -34), (54, -34), (48, -22), (58, -14)]
+    ink(spline(curl, closed=False, per=10), t, 6, "#ffffff")
+    ink(spline([(-90, 22), (-30, 18), (40, 22), (96, 16)], closed=False, per=10), t, 5, "#ffffff")
+
+
+def sky_tuft(t):
+    """Grass, drawn around its root so it can lean."""
+    for x, tip, h, c in ((-9, -17, 26, "#3f9a4e"), (8, 16, 24, "#3f9a4e"), (0, 2, 38, "#56b85c")):
+        blob([(x - 5, 0), (x + (tip - x) * 0.5 - 4, -h * 0.55), (tip, -h), (x + (tip - x) * 0.5 + 4, -h * 0.5), (x + 5, 0)], c, t, 3, "#236b3c")
+
+
+def sky_flower(petal):
+    def draw(t):
+        ink(spline([(0, 0), (2, -20), (0, -40)], closed=False, per=8), t, 4.5, "#236b3c", taper=False, flat=True)
+        blob([(0, -14), (12, -24), (16, -16)], "#56b85c", t, 2.5, "#236b3c")
+        for i in range(6):
+            a = i * math.pi / 3 + 0.3
+            blob(oval(11 * math.cos(a), -46 + 11 * math.sin(a), 7.5, 7.5, 12), petal, t, 2.6, "#7a4a6b")
+        blob(oval(0, -46, 6.5, 6.5, 12), "#ffd447", t, 2.6, "#7a4a6b")
+    return draw
 
 
 def things():
@@ -784,9 +821,12 @@ def things():
             ("cactus", 80, 86, 2, cactus), ("portal-in", 66, 96, 2, portal("#3fc4ee", False)),
             ("portal-out", 66, 96, 2, portal("#ffab3d", True)), ("pip-on", 18, 18, 2, pip(True)), ("pip-off", 18, 18, 2, pip(False)),
             ("horn", 88, 96, 2, horn), ("nozzle", 58, 52, 2, nozzle), ("pipe", 84, 28, 2, pipe), ("joint", 30, 30, 2, joint)]
-    out += [("sky-moon", 190, 190, 2, sky_moon), ("sky-cloud-0", 220, 110, 2, sky_cloud(0)), ("sky-cloud-1", 170, 90, 2, sky_cloud(1)),
-            ("sky-twinkle", 30, 30, 2, sky_twinkle), ("sky-hill-0", 510, 150, 1, sky_hill("#252b55", "#2f3767")),
-            ("sky-hill-1", 510, 150, 1, sky_hill("#1c2146", "#262c58")), ("sky-suds", 300, 76, 2, sky_suds)]
+    out += [("sky-rays", 210, 210, 2, sky_rays), ("sky-sun", 116, 116, 2, sky_sun),
+            ("sky-cloud-0", 220, 110, 2, sky_cloud(0)), ("sky-cloud-1", 170, 90, 2, sky_cloud(1)),
+            ("sky-hill-0", 510, 150, 1, sky_hill("#9bdc8c", "#84cd7c", "#5aa868")),
+            ("sky-hill-1", 510, 150, 1, sky_hill("#6cc56f", "#58b463", "#3b8f52")), ("sky-suds", 300, 76, 2, sky_suds),
+            ("sky-gust", 260, 84, 2, sky_gust), ("sky-tuft", 50, 84, 2, sky_tuft),
+            ("sky-flower-0", 50, 124, 2, sky_flower("#ffffff")), ("sky-flower-1", 50, 124, 2, sky_flower("#ff9ec0"))]
     for key, colour in HOOPS.items():
         out += [(f"hoop-{key}-back", 60, 146, 2, hoop(colour, False)), (f"hoop-{key}-front", 60, 146, 2, hoop(colour, True))]
     for i in range(5):

@@ -61,6 +61,8 @@ export class View {
   private grain: CanvasPattern | null = null;
   private llama: Record<"idle" | "blow", HTMLImageElement> = { idle: new Image(), blow: new Image() };
   private time = 0;
+  /** How far the clouds have drifted, in world units. */
+  private drift = 0;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext("2d")!;
@@ -73,7 +75,7 @@ export class View {
     for (let i = 0; i < img.data.length; i += 4) {
       const v = Math.random() * 255;
       img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
-      img.data[i + 3] = 22;
+      img.data[i + 3] = 13;
     }
     gc.putImageData(img, 0, 0);
     this.grain = this.ctx.createPattern(g, "repeat");
@@ -181,6 +183,7 @@ export class View {
 
   update(dt: number): void {
     this.time += dt;
+    this.drift += dt * (GUST.drift + GUST.push * this.gust());
     const m = this.machine;
     m.time = this.time;
     m.still = this.reducedMotion;
@@ -236,6 +239,7 @@ export class View {
     this.machine.tier = game.tier;
     this.machine.pressure = game.pressure;
     if (!this.atlas.ready()) return; // the sheets are still loading
+    this.drawWeather(offX);
     drawMachine(ctx, L, this.machine, this.atlas);
 
     this.drawSpikes(game.spikes);
@@ -253,44 +257,47 @@ export class View {
   private back = document.createElement("canvas");
   private backKey = "";
 
-  /** Night over soapy hills: sky, stars, the moon, clouds, hills, the bank with its suds, and the film grain. */
+  /** A bright day: sky, hills, the grassy bank with its suds, and the film grain.  What moves is drawn by drawWeather. */
   private paintBackdrop(ctx: CanvasRenderingContext2D, cw: number, ch: number, offX: number): void {
     const L = this.layout;
     const s = this.scale;
+    const A = this.atlas;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const bg = ctx.createLinearGradient(0, 0, 0, ch);
-    bg.addColorStop(0, "#22284a");
-    bg.addColorStop(1, "#13142a");
+    const bg = ctx.createLinearGradient(0, 0, 0, L.ground * s);
+    bg.addColorStop(0, "#3d9be6");
+    bg.addColorStop(0.7, "#8fd0f6");
+    bg.addColorStop(1, "#c6ebfb");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, cw, ch);
     ctx.setTransform(s, 0, 0, s, offX * s, 0);
-    // a soft pool of light where the bubbles live
-    const a = L.arena;
-    const glow = ctx.createRadialGradient(a.x + a.w * 0.5, a.y + a.h * 0.45, 0, a.x + a.w * 0.5, a.y + a.h * 0.45, Math.max(a.w, a.h) * 0.62);
-    glow.addColorStop(0, "#3a447988");
-    glow.addColorStop(1, "#3a447900");
-    ctx.fillStyle = glow;
-    ctx.fillRect(-offX, 0, L.w + offX * 2, L.h);
-    if (this.atlas.ready()) this.paintScenery(ctx, offX);
-    // the floor
-    ctx.fillStyle = "#171a35";
-    ctx.beginPath();
+    const left = -offX;
+    const wide = L.w + offX * 2;
+    if (A.ready()) {
+      // two rows of hills, the far one paler
+      for (let row = 0; row < 2; row++) {
+        const n = Math.max(2, Math.round(wide / (row ? 420 : 340)));
+        for (let i = 0; i <= n; i++) {
+          const k = (row ? 0.95 : 0.7) * (0.8 + 0.5 * hash(i * 11 + row * 31));
+          const x = left + (wide * (i + (row ? 0.1 : 0.55) + 0.3 * hash(i * 13 + row * 17))) / n;
+          A.draw(ctx, `sky-hill-${row}`, x, L.ground - 75 * k + 2, { sx: k * 1.25, sy: k });
+        }
+      }
+    }
     // the bank everything stands on: its top edge is the ground
-    ctx.moveTo(-offX, L.ground);
-    ctx.lineTo(L.w + offX, L.ground);
-    ctx.lineTo(L.w + offX, L.h);
-    ctx.lineTo(-offX, L.h);
-    ctx.closePath();
-    ctx.fill();
-    if (this.atlas.ready()) {
+    const bank = ctx.createLinearGradient(0, L.ground, 0, L.h);
+    bank.addColorStop(0, "#4fae5c");
+    bank.addColorStop(1, "#2f7d4c");
+    ctx.fillStyle = bank;
+    ctx.fillRect(left, L.ground, wide, L.h - L.ground);
+    ctx.fillStyle = "#236b3c";
+    ctx.fillRect(left, L.ground - 1.5, wide, 3);
+    if (A.ready()) {
       // suds heaped along the bank's edge
-      const left = -offX;
-      const wide = L.w + offX * 2;
       const heaps = Math.max(3, Math.round(wide / 330));
       for (let i = 0; i < heaps; i++) {
         const k = 0.75 + 0.45 * hash(i * 7 + 3);
         const x = left + (wide * (i + 0.25 + 0.5 * hash(i * 5 + 1))) / heaps;
-        this.atlas.draw(ctx, "sky-suds", x, L.ground - 6 * k, { sx: (i % 2 ? -1 : 1) * k, sy: k * 0.8 });
+        A.draw(ctx, "sky-suds", x, L.ground - 6 * k, { sx: (i % 2 ? -1 : 1) * k, sy: k * 0.8 });
       }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -300,29 +307,53 @@ export class View {
     }
   }
 
-  /** The far things, laid out from the screen's size alone so they never move between frames. */
-  private paintScenery(ctx: CanvasRenderingContext2D, offX: number): void {
+  /** How hard the wind is blowing just now, 0 to 1: a gust every so often, and calm between. */
+  private gust(): number {
+    if (this.reducedMotion) return 0;
+    const turn = Math.floor(this.time / GUST.every);
+    const at = this.time - turn * GUST.every - GUST.every * 0.5 * hash(turn * 9 + 4);
+    return at > 0 && at < GUST.lasts ? Math.sin((Math.PI * at) / GUST.lasts) ** 2 : 0;
+  }
+
+  /** The sun, the clouds, the grass and the wind: the parts of the backdrop that move. */
+  private drawWeather(offX: number): void {
+    const ctx = this.ctx;
     const L = this.layout;
     const A = this.atlas;
     const left = -offX;
     const wide = L.w + offX * 2;
     const sky = L.ground;
-    const stars = Math.round((wide * sky) / 26000);
-    for (let i = 0; i < stars; i++) {
-      const k = 0.3 + 0.75 * hash(i * 3 + 2) ** 2;
-      A.draw(ctx, "sky-twinkle", left + wide * hash(i * 3), sky * 0.82 * hash(i * 3 + 1) ** 1.4, { sx: k, sy: k, alpha: 0.25 + 0.5 * hash(i * 3 + 7) });
-    }
+    const g = this.gust();
+    const t = this.reducedMotion ? 0 : this.time;
     const m = Math.min(1.25, Math.max(0.7, sky / 520));
-    A.draw(ctx, "sky-moon", left + wide * 0.8, sky * 0.2, { sx: m, sy: m, rot: -0.12 });
-    const clouds: [number, number, number, number][] = [[0.14, 0.13, 1.1, 0], [0.5, 0.3, 0.8, 1], [0.93, 0.42, 0.95, 0], [0.33, 0.6, 0.65, 1]];
-    for (const [x, y, k, kind] of clouds) A.draw(ctx, `sky-cloud-${kind}`, left + wide * x, sky * y, { sx: k * m, sy: k * m, alpha: 0.9 });
-    // two rows of hills, the far one paler
-    for (let row = 0; row < 2; row++) {
-      const n = Math.max(2, Math.round(wide / (row ? 420 : 340)));
-      for (let i = 0; i <= n; i++) {
-        const k = (row ? 0.95 : 0.7) * (0.8 + 0.5 * hash(i * 11 + row * 31));
-        const x = left + (wide * (i + (row ? 0.1 : 0.55) + 0.3 * hash(i * 13 + row * 17))) / n;
-        A.draw(ctx, `sky-hill-${row}`, x, sky - 75 * k + 2, { sx: k * 1.25, sy: k });
+    A.draw(ctx, "sky-rays", left + wide * 0.82, sky * 0.2, { sx: m, sy: m, rot: t * 0.12 });
+    A.draw(ctx, "sky-sun", left + wide * 0.82, sky * 0.2 + Math.sin(t * 1.1) * 2, { sx: m, sy: m, rot: Math.sin(t * 0.7) * 0.06 });
+    // clouds drift across and come back round; a gust hurries them
+    const clouds: [number, number, number, number, number][] = [[0.1, 0.13, 1.1, 0, 1], [0.45, 0.3, 0.8, 1, 0.7], [0.72, 0.4, 0.95, 0, 0.85], [0.3, 0.5, 0.65, 1, 0.55]];
+    const span = wide + 320;
+    for (const [x, y, k, kind, pace] of clouds) {
+      const at = (((wide * x + this.drift * pace) % span) + span) % span;
+      A.draw(ctx, `sky-cloud-${kind}`, left - 160 + at, sky * y, { sx: k * m, sy: k * m, alpha: 0.95 });
+    }
+    // grass and flowers along the bank lean with the wind
+    const tufts = Math.max(6, Math.round(wide / 95));
+    for (let i = 0; i < tufts; i++) {
+      const x = left + (wide * (i + 0.15 + 0.7 * hash(i * 17 + 5))) / tufts;
+      const lean = Math.sin(t * 1.4 + i * 1.7) * 0.07 + g * (0.5 + 0.12 * Math.sin(t * 9 + i));
+      const pick = hash(i * 23 + 9);
+      const k = 0.75 + 0.4 * hash(i * 29 + 2);
+      A.draw(ctx, pick < 0.2 ? "sky-flower-0" : pick < 0.36 ? "sky-flower-1" : "sky-tuft", x, sky + 1, { sx: k, sy: k, rot: lean });
+    }
+    if (g > 0) {
+      // puffs of wind crossing the sky
+      const turn = Math.floor(this.time / GUST.every);
+      const at = this.time - turn * GUST.every - GUST.every * 0.5 * hash(turn * 9 + 4);
+      const u = at / GUST.lasts;
+      for (let i = 0; i < 3; i++) {
+        const x = left + wide * (u * 1.5 - 0.35 + i * 0.22 + 0.1 * hash(turn + i * 3));
+        const y = sky * (0.2 + 0.25 * i + 0.1 * hash(turn * 5 + i));
+        const k = 0.8 + 0.3 * hash(turn * 7 + i);
+        A.draw(ctx, "sky-gust", x, y, { sx: k, sy: k, alpha: 0.75 * Math.sqrt(g) });
       }
     }
   }
@@ -754,6 +785,9 @@ export class View {
     ctx.restore();
   }
 }
+
+/** The weather: a gust every so many seconds, how long it lasts, and how fast clouds drift without and with one. */
+const GUST = { every: 13, lasts: 3.4, drift: 7, push: 70 };
 
 /** The same number between 0 and 1 for the same whole number, every time. */
 function hash(n: number): number {
