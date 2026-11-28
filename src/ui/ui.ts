@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, PERKS, SPIKES, STARS, TIERS, UNLOCKS, UNLOCK_TOTAL, type UnlockGroup } from "../config/balance";
+import { ACHIEVEMENTS, PERKS, RISK, SPIKES, STARS, TIERS, UNLOCKS, UNLOCK_TOTAL, WHEEL, type UnlockGroup } from "../config/balance";
 import type { Game } from "../game/game";
 import type { CascadeResult, Settings } from "../game/types";
 
@@ -11,6 +11,8 @@ export interface UiHooks {
   onBought(kind: "tier" | "unlock"): void;
   /** A gadget was put away or brought out. */
   onStow(): void;
+  /** A dare was answered, the wheel spun or a coin flipped: something to save, and to make a noise about. */
+  onGamble(what: "dare" | "wheel" | "flip", good: boolean): void;
   /** Started over, for this many soap stars. */
   onRebirth(stars: number): void;
   onSettings(s: Settings): void;
@@ -69,6 +71,24 @@ export class Ui {
         this.shopKey = "";
         $("shop-list").scrollTop = 0;
       }));
+    $("offers").addEventListener("click", (e) => {
+      const act = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
+      const g = this.game;
+      if (act === "dare-yes" || act === "dare-no") {
+        g.answerDare(act === "dare-yes");
+        this.hooks.onGamble("dare", act === "dare-yes");
+      } else if (act === "spin") {
+        const r = g.spin();
+        if (r) {
+          this.spun = { slice: r.slice, won: r.won, stake: r.stake, until: performance.now() + 3200 };
+          this.hooks.onGamble("wheel", r.won >= r.stake);
+        }
+      } else if (act === "flip") {
+        const won = g.flip();
+        if (won !== null) this.hooks.onGamble("flip", won);
+      }
+      this.offerKey = "";
+    });
     $("shop-list").addEventListener("click", (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-act]");
       if (btn) this.act(btn.dataset.act!, btn.dataset.id ?? "");
@@ -193,6 +213,13 @@ export class Ui {
         const gain = g.starsWaiting();
         if (g.rebirth()) this.hooks.onRebirth(gain);
       }
+    } else if (act === "rebirth-bet") {
+      if (performance.now() > this.betArmed) this.betArmed = performance.now() + 4000;
+      else {
+        this.betArmed = 0;
+        const gain = g.starsWaiting();
+        if (g.rebirthWithBet()) this.hooks.onRebirth(gain);
+      }
     } else if (act === "perk") {
       if (g.buyPerk(id)) this.hooks.onBought("unlock");
     } else if (act === "stow" || act === "unstow") {
@@ -250,6 +277,52 @@ export class Ui {
   /** The points shown: they roll up to what is owned instead of jumping. */
   private shown = -1;
   private rebirthArmed = 0;
+  private betArmed = 0;
+  private offerKey = "";
+  private spun: { slice: number; won: number; stake: number; until: number } | null = null;
+
+  /** The sun's grudge in the top bar, and whatever it is offering just now: a dare, its wheel, a flip. */
+  private offers(): void {
+    const g = this.game;
+    const bar = $("grudge");
+    const on = g.menacing() && !this.tutor;
+    bar.hidden = !on;
+    if (!on) {
+      if (this.offerKey) $("offers").innerHTML = this.offerKey = "";
+      return;
+    }
+    $("grudge-fill").style.width = `${(g.tantrum ? 1 : g.grudge) * 100}%`;
+    bar.classList.toggle("mad", !!g.tantrum || g.grudge > 0.85);
+    $("grudge-label").textContent = g.tantrum ? (g.tantrum.warn > 0 ? "Uh oh" : "Tantrum") : "Sun";
+    if (this.spun && performance.now() > this.spun.until) this.spun = null;
+    const d = g.dare;
+    const key = [d ? `${d.on}${Math.ceil(d.left)}${d.pops}` : "", Math.ceil(g.wheelLeft), g.wheelLeft > 0 ? g.wheelStake() : 0,
+      g.flipOffer ? `${g.flipOffer.stake}${Math.ceil(g.flipOffer.left)}${Math.min(g.flipOffer.stake, Math.floor(g.wallet))}` : "", this.spun?.slice ?? -1].join("|");
+    if (key === this.offerKey) return;
+    this.offerKey = key;
+    const out: string[] = [];
+    const total = WHEEL.reduce((n, w) => n + w.weight, 0);
+    const slices = (hit: number) => `<div class="slices">${WHEEL.map((w, i) => `<span class="${i === hit ? "hit" : ""}">${Math.round((w.weight / total) * 100)}% ${w.name}</span>`).join("")}</div>`;
+    if (d && !d.on) {
+      out.push(`<div class="offer dare"><b>The sun dares you</b> Pop ${RISK.darePops} in ${RISK.dareSeconds} s. Stake ${fmt(d.stake)}, win ${fmt(d.stake * RISK.darePays)}. <i>${Math.ceil(d.left)} s</i>
+        <button class="btn small can" data-act="dare-yes">Take it</button><button class="btn small" data-act="dare-no">No</button></div>`);
+    } else if (d) {
+      out.push(`<div class="offer dare"><b>Dare</b> ${Math.max(0, d.pops)} more to pop · <i>${Math.ceil(d.left)} s</i> · ${fmt(d.stake * RISK.darePays)} if you make it</div>`);
+    }
+    if (this.spun) {
+      const s = this.spun;
+      out.push(`<div class="offer"><b>${WHEEL[s.slice].name}</b> ${s.won > s.stake ? `+${fmt(s.won - s.stake)}` : s.won < s.stake ? `−${fmt(s.stake - s.won)}` : "stake back"}${slices(s.slice)}</div>`);
+    } else if (g.wheelLeft > 0 && g.wheelStake() >= 1) {
+      out.push(`<div class="offer"><b>The sun's wheel</b> Stake ${fmt(g.wheelStake())} (a quarter of your points). <i>${Math.ceil(g.wheelLeft)} s</i>
+        <button class="btn small can" data-act="spin">Spin</button>${slices(-1)}</div>`);
+    }
+    const f = g.flipOffer;
+    if (f && Math.min(f.stake, Math.floor(g.wallet)) >= 1) {
+      out.push(`<div class="offer"><b>Double or nothing</b> ${fmt(Math.min(f.stake, Math.floor(g.wallet)))} of your points on a coin. <i>${Math.ceil(f.left)} s</i>
+        <button class="btn small can" data-act="flip">Flip</button></div>`);
+    }
+    $("offers").innerHTML = out.join("");
+  }
 
   showResult(r: CascadeResult): void {
     if (r.chain < 3) return;
@@ -264,6 +337,7 @@ export class Ui {
   /** Called every frame; touches the DOM only when something changed. */
   update(): void {
     const g = this.game;
+    this.offers();
     const plan = g.batchPlan();
     const cap = g.capacity();
     const live = g.liveCount();
@@ -330,7 +404,7 @@ export class Ui {
 
   private renderShop(): void {
     const g = this.game;
-    const key = [this.tab, ...PERKS.map((p) => g.perk(p.id)), g.achieved.size, this.tab === "stars" ? ACHIEVEMENTS.map((a) => Math.floor(Math.min(1, g.progress(a) / a.goal) * 50)).join("") : "", g.wallet, g.tier, g.spikes, g.stars, g.starsWaiting(), performance.now() < this.rebirthArmed, g.placed(), ...UNLOCKS.map((u) => g.level(u.id)), ...g.gadgets.map((o) => (o.stowed ? 1 : 0))].join("|");
+    const key = [this.tab, ...PERKS.map((p) => g.perk(p.id)), g.achieved.size, this.tab === "stars" ? ACHIEVEMENTS.map((a) => Math.floor(Math.min(1, g.progress(a) / a.goal) * 50)).join("") : "", g.wallet, g.tier, g.spikes, g.stars, g.starsWaiting(), performance.now() < this.rebirthArmed, performance.now() < this.betArmed, g.bet ? Math.ceil((g.bet.by - g.runTime) / 10) : 0, ...g.gadgets.map((o) => (o.asleep ? 1 : 0)), g.placed(), ...UNLOCKS.map((u) => g.level(u.id)), ...g.gadgets.map((o) => (o.stowed ? 1 : 0))].join("|");
     if (key === this.shopKey) return;
     this.shopKey = key;
     document.querySelectorAll<HTMLButtonElement>(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === this.tab)));
@@ -363,7 +437,10 @@ export class Ui {
           gain > 0
             ? `Start over now for ${gain} soap star${gain === 1 ? "" : "s"}: every bubble then pays ×${after.toFixed(1)}, for good. Points, machines and everything unlocked start again. The more you earn first, the more stars. Stars can also be spent on perks that last, in the ★ tab.`
             : g.tier < STARS.tier ? `Reach the ${TIERS[STARS.tier].name} to earn more stars.` : "Earn more points this run to earn a star.",
-          `<button class="btn small ${gain > 0 ? "can" : ""}" data-act="rebirth" ${gain > 0 ? "" : "disabled"}>${armed ? "Sure?" : gain > 0 ? `+${gain} ★` : "0 ★"}</button>`, "stars"));
+          `<button class="btn small ${gain > 0 ? "can" : ""}" data-act="rebirth" ${gain > 0 ? "" : "disabled"}>${armed ? "Sure?" : gain > 0 ? `+${gain} ★` : "0 ★"}</button>${
+            g.risk && gain > 0 && g.betStake() >= 1
+              ? `<button class="btn small" data-act="rebirth-bet" title="Start over and bet ${g.betStake()} of your stars that you reach the ${TIERS[Math.max(RISK.betTier, g.perk("headstart") + 1)].name} within ${RISK.betMinutes} minutes. Win and they come back doubled; lose and they are gone.">${performance.now() < this.betArmed ? "Sure?" : `Bet ${g.betStake()} ★`}</button>` : ""}`, "stars"));
+        if (g.bet) out.push(item("Your bet", `${g.bet.stars} ★ at stake`, `Reach the ${TIERS[g.bet.tier].name} in the next ${Math.max(0, Math.ceil((g.bet.by - g.runTime) / 60))} min to win ${g.bet.stars * 2} ★. Miss it and they are gone.`, "", "stars"));
       }
       out.push(`<p class="note">Unlocked ${g.collected()} of ${UNLOCK_TOTAL}. Best single bubble: ${fmt(g.stats.bestBubble)} points.</p>`);
     } else if (this.tab === "stars") {

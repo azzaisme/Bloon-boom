@@ -843,6 +843,80 @@ def gnome(t):
     blob(oval(0, 1, 6, 5, 12), "#f29a8a", t, 2.6)
 
 
+# ------------------------------------------------------------------ out to get you
+
+def slot(t):
+    blob(rrect(-28, -30, 56, 62, 9), "#d9503f", t, 5)
+    blob(rrect(-22, -22, 44, 20, 5), "#fffdf2", t, 3.5)
+    for x in (-8, 6):
+        line([(x, -21), (x, -3)], t, 2)
+    for x, c in ((-15, "#ffd447"), (-1, "#ff6a9c"), (13, "#ffd447")):
+        fill(star_pts(x, -12, 5.5), c, t)
+    blob(rrect(-14, 20, 28, 8, 3), "#3a3f58", t, 3)
+    # the lever
+    line([(28, 4), (38, 4), (38, -18)], t, 5)
+    line([(28, 4), (38, 4), (38, -18)], t, 2.2, "#c9d2e3")
+    disc(38, -22, 6, "#ffd447", t, 3.5, 12)
+    fill(oval(-18, -27, 8, 2.2, 10), "#fffdf2aa", t)
+
+
+def dice(t):
+    blob(rrect(-24, -24, 48, 48, 10), "#fffdf2", t, 5)
+    fill(rrect(-24, 14, 48, 10, 5), "#d8d2c0", t)
+    for x, y in ((-15, -16), (15, -16), (-15, 16), (15, 16)):
+        disc(x, y, 3.4, "#d9503f", t, 1.5, 10)
+
+
+def umbrella(t):
+    line([(0, -8), (0, 28), (6, 34), (11, 29)], t, 5)
+    line([(0, -8), (0, 28), (6, 34), (11, 29)], t, 2.2, "#b9824a")
+    top = [(-36, -4)] + arc(0, -4, 36, math.pi, 2 * math.pi, 24, ry=30)[1:-1] + [(36, -4)]
+    scallop = [(36 - k * 4, -4 + (5 if k % 6 == 3 else 0) * 1.0) for k in range(19)]
+    canopy = top + [(24, 2), (12, -4), (0, 2), (-12, -4), (-24, 2)]
+    blob(canopy, "#5fd98a", t, 5)
+    for x in (-12, 12):
+        line([(x, -4), (x * 0.5, -32)], t, 2.2, "#3b8f52")
+    disc(0, -35, 3.5, "#ffd447", t, 3, 10)
+
+
+def scarecrow(t):
+    line([(0, -6), (0, 36)], t, 6)
+    line([(0, -6), (0, 36)], t, 2.6, "#b9824a")
+    line([(-30, 6), (30, 6)], t, 6)
+    line([(-30, 6), (30, 6)], t, 2.6, "#b9824a")
+    blob([(-18, 0), (18, 0), (22, 24), (-22, 24)], "#3f7fd9", t, 4.5)
+    for sx in (-1, 1):
+        for k in range(3):
+            line([(sx * 30, 6), (sx * (36 + k), -2 + k * 7)], t, 2, "#e8b56a")
+    disc(0, -14, 14, "#e8b56a", t, 4.5)
+    blob([(-20, -22), (20, -22), (12, -26), (6, -40), (-6, -40), (-12, -26)], "#7a4f28", t, 4)
+    line([(-4, 16), (4, 16)], t, 2, "#2c5fa8")
+
+
+def crow(t):
+    """Flying to the right, beak open."""
+    blob(spline([(-22, 0), (-10, -12), (10, -12), (22, -4), (14, 8), (-8, 10)], True, 8), "#2a2440", t, 4.5)
+    blob([(-4, -8), (-18, -32), (10, -12)], "#3a3358", t, 4)
+    blob([(-20, 2), (-36, -4), (-34, 8)], "#2a2440", t, 3.5)
+    blob([(20, -6), (36, -8), (22, 0)], "#ffab3d", t, 3)
+    blob([(20, -1), (34, 3), (20, 3)], "#ffab3d", t, 3)
+    fill(oval(13, -6, 3.4, 3.4, 10), "#fffdf2", t)
+    fill(oval(14, -6, 1.6, 1.6, 8), INK, t)
+
+
+def face_brows(t):
+    """What the sun wears when it has had enough of you."""
+    line([(-11, -3), (-2, 2)], t, 2.6)
+    line([(11, -3), (2, 2)], t, 2.6)
+
+
+def zzz(t):
+    for x, y, k in ((-10, 8, 0.7), (0, -2, 1.0), (12, -14, 1.3)):
+        z = [(x - 5 * k, y - 5 * k), (x + 5 * k, y - 5 * k), (x - 5 * k, y + 5 * k), (x + 5 * k, y + 5 * k)]
+        line(z, t, 6)
+        line(z, t, 2.6, "#fffdf2")
+
+
 # ------------------------------------------------------------------ the backdrop
 # A bright day over green hills.  Outlines here are softer than the ink, so the scenery sits behind the bubbles.
 
@@ -952,6 +1026,9 @@ def things():
         out += [(f"spike-{level}-0", 40, 48, 2, spike(level, 0)), (f"spike-{level}-1", 40, 48, 2, spike(level, 1)),
                 (f"wall-{level}", 38, 126, 2, wall(level))]
     out += [("fan-body", 76, 76, 2, fan_body), ("face-eyes", 22, 12, 6, face_eyes(False)), ("face-shut", 22, 12, 6, face_eyes(True)), ("face-mouth", 18, 8, 6, face_mouth),
+            ("slot", 96, 74, 2, slot), ("dice", 60, 60, 2, dice), ("umbrella", 84, 84, 2, umbrella), ("scarecrow", 84, 88, 2, scarecrow),
+            ("crow", 84, 76, 2, crow), ("face-brows", 28, 10, 6, face_brows), ("zzz", 44, 44, 2, zzz),
+            ("zone-umbrella", 270, 270, 1, zone(130, "#5fd98a12", "#3b8f5299")),
             ("duck", 84, 70, 2, duck), ("trampoline", 80, 44, 2, trampoline), ("banana", 80, 80, 2, banana),
             ("cat", 80, 76, 2, cat), ("toaster", 84, 76, 2, toaster), ("dryer", 84, 84, 2, dryer), ("cushion", 92, 68, 2, cushion),
             ("pig", 88, 72, 2, pig), ("disco", 64, 84, 2, disco), ("gnome", 52, 84, 2, gnome),

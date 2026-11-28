@@ -1,4 +1,4 @@
-import { GRID, BUBBLE, COLOUR_HEX, GADGET, RAINBOW, RAINBOW_HEX, type HoopType, type Special } from "../config/balance";
+import { GRID, RISK, BUBBLE, COLOUR_HEX, GADGET, RAINBOW, RAINBOW_HEX, type HoopType, type Special } from "../config/balance";
 import type { Game } from "../game/game";
 import type { Fx, Gadget } from "../game/types";
 import { WORLD_H, type Layout } from "../machine/layout";
@@ -61,6 +61,10 @@ export class View {
   private grain: CanvasPattern | null = null;
   private llama: Record<"idle" | "blow", HTMLImageElement> = { idle: new Image(), blow: new Image() };
   private time = 0;
+  /** The sunburn's flash, the crow's trip across the floor (0 to 1, -1 when it is away), and how the sun feels. */
+  private flash = 0;
+  private crow = -1;
+  private mood: { grudge: number; tantrum: Game["tantrum"] } = { grudge: 0, tantrum: null };
   /** How far the clouds have drifted, in world units. */
   private drift = 0;
 
@@ -170,6 +174,23 @@ export class View {
         case "spawn":
           this.machine.kick[f.nozzle] = 1;
           break;
+        case "dud":
+          // a sad grey puff, and nothing to show for it
+          for (let i = 0; i < 4 && this.sparks.length < 80; i++) this.sparks.push({ x: f.x + (Math.random() - 0.5) * f.r * 2, y: f.y + (Math.random() - 0.5) * f.r * 2, age: -i * 0.03, colour: "#8d93a8" });
+          if (this.tags.length < 60) this.tags.push({ x: f.x, y: f.y, text: f.why === "overripe" ? "too late" : f.why === "burn" ? "burnt" : "pfft", age: 0, big: false });
+          break;
+        case "roll":
+          if (this.tags.length < 90) this.tags.push({ x: f.x, y: f.y, text: f.text, age: 0, big: f.good });
+          break;
+        case "mystery":
+          if (this.tags.length < 90) this.tags.push({ x: f.x, y: f.y - 20, text: f.won ? `x${RISK.mysteryPays}!` : "nothing!", age: 0, big: f.won });
+          if (f.won) this.shake = Math.max(this.shake, 8);
+          break;
+        case "tantrum":
+          if (f.phase === "start" && f.what === "burn") this.flash = 1;
+          if (f.phase === "start" && f.what === "crow") this.crow = 0;
+          if (f.phase === "start") this.shake = Math.max(this.shake, 6);
+          break;
         case "milestone":
           this.comboPulse = 1;
           this.shake = Math.max(this.shake, Math.min(12, 3 + f.chain * 0.12));
@@ -183,6 +204,8 @@ export class View {
 
   update(dt: number): void {
     this.time += dt;
+    this.flash = Math.max(0, this.flash - dt * 2.2);
+    if (this.crow >= 0 && (this.crow += dt / 2.6) >= 1) this.crow = -1;
     this.drift += dt * (GUST.drift + GUST.push * this.gust());
     const m = this.machine;
     m.time = this.time;
@@ -239,6 +262,7 @@ export class View {
     this.machine.tier = game.tier;
     this.machine.pressure = game.pressure;
     if (!this.atlas.ready()) return; // the sheets are still loading
+    this.mood = { grudge: game.menacing() ? game.grudge : 0, tantrum: game.tantrum };
     this.drawWeather(offX);
     drawMachine(ctx, L, this.machine, this.atlas);
 
@@ -252,6 +276,16 @@ export class View {
     this.drawFx();
     this.drawTags();
     this.drawScores();
+    if (this.crow >= 0 && this.crow < 1) {
+      // the crow crosses the floor, helping itself
+      const a = L.arena;
+      this.atlas.draw(ctx, "crow", a.x + a.w * (1.05 - 1.2 * this.crow), L.ground - 26 - Math.abs(Math.sin(this.crow * 14)) * 14, { sx: -1 });
+    }
+    if (this.flash > 0.01) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = `rgba(255, 236, 150, ${Math.min(0.75, this.flash)})`;
+      ctx.fillRect(0, 0, cw, ch);
+    }
     if (game.combo.chain >= 3) this.drawCombo(game);
   }
 
@@ -332,9 +366,25 @@ export class View {
     ctx.save();
     ctx.translate(left + wide * 0.82, sky * 0.2 + Math.sin(t * 1.1) * 2);
     ctx.rotate(Math.sin(t * 0.7) * 0.06);
-    ctx.scale(m, m);
+    // the angrier it is, the bigger it looms and the harder it shakes
+    const mad = this.mood.tantrum ? 1 : Math.max(0, (this.mood.grudge - 0.6) / 0.4);
+    const loom = m * (1 + 0.12 * mad);
+    ctx.translate(Math.sin(t * 47) * 2.2 * mad, 0);
+    ctx.scale(loom, loom);
     this.drawFace(FACE.sun, 77, t);
+    if (mad > 0.25) A.draw(ctx, "face-brows", 0, -17, { sx: 2.5, sy: 2.5 });
     ctx.restore();
+    const gale = this.mood.tantrum;
+    if (gale && gale.what === "gust" && gale.warn <= 0 && !this.reducedMotion) {
+      // the sun's own wind, the way it is shoving
+      const dir = Math.atan2(gale.ay, gale.ax);
+      for (let i = 0; i < 7; i++) {
+        const u = (t * 0.9 + i / 7) % 1;
+        const cx = left + wide * (0.5 + Math.cos(dir) * (u - 0.5) * 1.3 + 0.35 * Math.sin(i * 2.4));
+        const cy = sky * (0.5 + Math.sin(dir) * (u - 0.5) * 1.3 + 0.3 * Math.cos(i * 1.7));
+        A.draw(ctx, "sky-gust", cx, cy, { rot: dir, sx: 1.2, sy: 1.2, alpha: 0.9 * Math.sin(Math.PI * u) });
+      }
+    }
     // clouds drift across and come back round; a gust hurries them
     const clouds: [number, number, number, number, number][] = [[0.1, 0.13, 1.1, 0, 1], [0.45, 0.3, 0.8, 1, 0.7], [0.72, 0.4, 0.95, 0, 0.85], [0.3, 0.5, 0.65, 1, 0.55]];
     const span = wide + 320;
@@ -470,7 +520,19 @@ export class View {
       v.step = step;
       v.rank = rank;
       const hot = v.pulse > 0.05;
-      const img = this.label(fmt(game.worth(b)), hot || b.jackpot ? "#fff27a" : "#fffdf2");
+      // about to burst for nothing: a red ring closing in
+      const late = (b.over ?? 0) - (RISK.overripe - RISK.overripeWarn);
+      if (late > 0) {
+        const k = late / RISK.overripeWarn;
+        ctx.strokeStyle = "#d9503f";
+        ctx.lineWidth = 2 + 3 * k;
+        ctx.globalAlpha = 0.5 + 0.5 * Math.abs(Math.sin(this.time * (6 + 14 * k)));
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r * (1.35 - 0.3 * k), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      const img = b.mystery ? this.label("?", "#e3b8ff") : this.label(fmt(game.worth(b)), late > 0 ? "#ff9d8f" : hot || b.jackpot ? "#fff27a" : "#fffdf2");
       // sized to its bubble, and it jumps when the value steps up
       const bounce = this.reducedMotion ? 0 : Math.sin(Math.min(1, v.pulse) * Math.PI) * 0.55 * Math.min(1.6, v.pulse + 0.4);
       const h = Math.min(b.r * 1.05, b.jackpot ? 46 : 30) * (1 + bounce);
@@ -583,12 +645,12 @@ export class View {
   }
 
   /** The one face everything wears, laid over a drawing at the current transform.  It blinks, each on its own beat. */
-  private drawFace(f: Face, id: number, t: number): void {
+  private drawFace(f: Face, id: number, t: number, asleep = false): void {
     const A = this.atlas;
     const every = 2.6 + 2.8 * hash(id * 3 + 1);
     const at = (t + 9 * hash(id * 7 + 2)) % every;
     // now and then a double blink
-    const shut = !this.reducedMotion && (at < 0.13 || (hash(id + Math.floor(t / every) * 13) < 0.3 && at > 0.26 && at < 0.38));
+    const shut = asleep || !this.reducedMotion && (at < 0.13 || (hash(id + Math.floor(t / every) * 13) < 0.3 && at > 0.26 && at < 0.38));
     A.draw(this.ctx, shut ? "face-shut" : "face-eyes", f.x, f.y, { sx: f.s, sy: f.s });
     if (f.mouth) A.draw(this.ctx, "face-mouth", f.x, f.y + 12 * f.s, { sx: f.s, sy: f.s });
   }
@@ -616,6 +678,7 @@ export class View {
       return;
     }
     const A = this.atlas;
+    if (g.asleep) A.draw(ctx, "zzz", 26, -34 + Math.sin(t * 2) * 3);
     switch (g.kind) {
       case "fan": {
         // wind lines the way it blows
@@ -697,10 +760,10 @@ export class View {
         if (g.kind === "vortex") {
           A.draw(ctx, "zone-vortex", 0, 0);
           A.draw(ctx, "vortex-swirl", 0, 0, { rot: t * 1.6 });
-        } else if (g.kind === "lamp" || g.kind === "freezer" || g.kind === "disco" || g.kind === "gnome") {
+        } else if (g.kind === "lamp" || g.kind === "freezer" || g.kind === "disco" || g.kind === "gnome" || g.kind === "umbrella") {
           A.draw(ctx, `zone-${g.kind}`, 0, 0, { rot: g.kind === "disco" ? t * 0.5 : 0 });
         }
-        const m = idle(g.kind, t, g.id);
+        const m = idle(g.kind, g.asleep ? 0 : t, g.asleep ? 0 : g.id);
         ctx.save();
         ctx.translate(m.dx, m.dy);
         ctx.rotate(m.rot);
@@ -713,7 +776,7 @@ export class View {
           : g.kind === "lamp" ? "lamp-sun" : g.kind === "freezer" ? "flake" : g.kind;
         A.draw(ctx, name, 0, 0);
         const f = FACE[g.kind];
-        if (f) this.drawFace(f, g.id, t);
+        if (f) this.drawFace(f, g.id, t, g.asleep);
         ctx.restore();
         break;
       }
@@ -919,6 +982,10 @@ const FACE: Record<string, Face> = {
   pig: { x: -2, y: -8, s: 1.25, mouth: false },
   disco: { x: 0, y: -3, s: 1.1, mouth: true },
   gnome: { x: 0, y: -8, s: 0.85, mouth: false },
+  slot: { x: -3, y: 6, s: 1.05, mouth: true },
+  dice: { x: 0, y: -5, s: 1.1, mouth: true },
+  umbrella: { x: 0, y: -18, s: 0.85, mouth: false },
+  scarecrow: { x: 0, y: -17, s: 0.85, mouth: true },
 };
 
 /** Each gadget's own small silly move while nothing is happening to it. */
@@ -945,6 +1012,10 @@ function idle(kind: string, t: number, id: number): { dx: number; dy: number; ro
     case "lamp": m.rot = 0.18 * Math.sin(p * 1.4); m.sx = m.sy = 1 + 0.04 * Math.sin(p * 2.3); break; // beams
     case "freezer": m.dx = 1.2 * Math.sin(p * 31); m.rot = 0.1 * Math.sin(p * 0.9); break; // shivers
     case "vortex": m.dy = 2 * Math.sin(p * 2.4); m.rot = 0.15 * Math.sin(p * 3); break; // dizzy
+    case "slot": m.rot = 0.05 * Math.sin(p * 9) * (p % 3 < 0.8 ? 1 : 0); m.dy = hop(3, 4); break; // rattles
+    case "dice": m.rot = (p % 4 < 0.5 ? Math.PI * 2 * ((p % 4) / 0.5) : 0) + 0.08 * Math.sin(p * 2); m.dy = hop(4, 12); break; // rolls itself
+    case "umbrella": m.rot = 0.16 * Math.sin(p * 1.2); break; // twirls
+    case "scarecrow": m.rot = 0.1 * Math.sin(p * 2.8); m.sx = 1 + 0.04 * Math.sin(p * 5.6); break; // flaps
     default: break;
   }
   return m;

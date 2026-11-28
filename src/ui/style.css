@@ -403,3 +403,30 @@ body.rotated #app {
 .toast b { font-weight: normal; margin-left: 10px; color: #a8382c; }
 @keyframes toast { 0% { transform: translateX(120%); } 8% { transform: translateX(-6px); } 12% { transform: none; } 88% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
 #shop-list > * { flex: 0 0 auto; }
+
+/* the sun's grudge, and what it offers */
+#grudge { position: relative; flex: 0 1 110px; height: 26px; background: var(--panel); border: 3px solid var(--ink); border-radius: 13px; overflow: hidden; box-shadow: 0 3px 0 var(--ink); }
+#grudge[hidden] { display: none; }
+#grudge-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--yellow), var(--red)); transition: width 0.3s; }
+#grudge-label { position: absolute; inset: 0; display: grid; place-items: center; font-family: "Bangers", sans-serif; letter-spacing: 0.08em; font-size: 15px; text-shadow: 0 1px 0 var(--ink); }
+#grudge.mad { animation: mad 0.25s infinite alternate; }
+@keyframes mad { to { transform: translateX(2px) rotate(1deg); box-shadow: 0 3px 0 var(--ink), 0 0 16px var(--red); } }
+body.compact #grudge { height: 20px; flex-basis: 70px; }
+body.compact #grudge-label { font-size: 12px; }
+#offers { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; z-index: 5; width: min(94%, 560px); pointer-events: none; }
+.offer { pointer-events: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; background: var(--panel); color: var(--text); border: 3px solid var(--ink); border-radius: 16px; padding: 6px 12px; box-shadow: 0 4px 0 var(--ink); font-size: 14px; animation: offer 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.offer b { font-family: "Bangers", sans-serif; font-weight: normal; font-size: 19px; letter-spacing: 0.04em; color: var(--yellow); }
+.offer.dare { border-color: var(--red); }
+.offer i { font-style: normal; color: var(--muted); }
+.offer .slices { display: grid; grid-template-columns: repeat(3, auto); gap: 2px 12px; font-size: 12px; color: var(--muted); flex-basis: 100%; justify-content: center; }
+.offer .slices span.hit { color: var(--ink); background: var(--yellow); border-radius: 6px; padding: 0 5px; font-weight: 700; }
+@keyframes offer { from { transform: translateY(-20px) scale(0.8); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #grudge.mad, .offer { animation: none; } }
+/* on a phone held sideways the offers stay small, so the bubbles stay in view */
+@media (max-height: 480px) {
+  #offers { top: 4px; gap: 3px; width: min(96%, 620px); }
+  .offer { padding: 2px 10px; gap: 6px; font-size: 11px; border-width: 2px; border-radius: 12px; box-shadow: 0 2px 0 var(--ink); }
+  .offer b { font-size: 14px; }
+  .offer .slices { grid-template-columns: repeat(6, auto); gap: 0 8px; font-size: 10px; }
+  .offer button { transform: scale(0.8); margin: -4px; }
+}

@@ -105,6 +105,11 @@ const ui = new Ui(game, settings, {
     save();
   },
   onStow: save,
+  onGamble: (what, good) => {
+    audio.chime(what === "dare" ? (good ? 9 : 3) : good ? 12 : 2);
+    if (what !== "dare") vibrate(good ? [15, 30, 15] : [60]);
+    save();
+  },
   onRebirth(stars) {
     void audio.unlock();
     for (let i = 0; i < 5; i++) window.setTimeout(() => audio.chime(3 + i * 2), i * 90);
@@ -324,6 +329,22 @@ function frame(now: number): void {
         }
       }
       else if (f.kind === "helped") dirty = true;
+      else if (f.kind === "tantrum") {
+        if (f.phase === "warn") {
+          audio.chime(1);
+          ui.banner({ gust: "Gust!", burn: "Sunburn!", crow: "Crow!", nap: "Sabotage!" }[f.what], "the sun has had enough of you");
+          vibrate([30, 60, 30]);
+        } else if (f.phase === "start" && f.what === "crow" && f.eaten) ui.toast("The crow ate", `−${fmt(f.eaten)}`);
+        else if (f.phase === "start" && f.what === "nap") ui.toast("A gadget fell asleep", "tap it awake");
+      } else if (f.kind === "dare") {
+        if (f.phase === "offered") audio.chime(5);
+        else if (f.phase === "won") { ui.banner("Dare won!", `+${fmt(f.points)}`); for (let i = 0; i < 3; i++) window.setTimeout(() => audio.chime(8 + i * 2), i * 80); }
+        else if (f.phase === "lost") ui.toast("Dare lost", `−${fmt(f.points)}`);
+        else if (f.phase === "refused") ui.toast("The sun is annoyed", "grudge up");
+      } else if (f.kind === "bet") {
+        ui.banner(f.won ? "Bet won!" : "Bet lost", f.won ? `+${f.stars} ★` : `−${f.stars} ★`);
+        dirty = true;
+      } else if (f.kind === "mystery" && f.won) audio.chime(11);
       else if (f.kind === "achieved") {
         dirty = true;
         if (!tutorial) platform.unlock(real.achieved);
