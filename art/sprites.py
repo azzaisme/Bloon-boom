@@ -953,6 +953,85 @@ def sky_sun(t):
         fill(oval(x, 10, 7, 4.5, 14), "#ff8a6caa", t)
 
 
+# The sun is the villain of the piece, so it gets a face of its own: all sugar while it is calm, all teeth when it is not.
+SUN_MAD_LINE = "#8f2f14"
+
+
+def sun_face(kind):
+    def grin_top(x):
+        return 12 - 11 * (x / 33) ** 2
+
+    def grin_low(x):
+        return 34 - 33 * (x / 33) ** 2
+
+    def sweet_mouth(t):
+        line(quad((-21, 9), (0, 30), (21, 9), 14), t, 4)
+        for sx in (-1, 1):
+            line([(sx * 25, 6), (sx * 20, 11)], t, 3)
+
+    def grin(t, open_wide):
+        drop = 10 if open_wide else 0
+        xs = [-33 + 66 * i / 22 for i in range(23)]
+        lips = [(x, grin_top(x)) for x in xs] + [(x, grin_low(x) + drop * (1 - (x / 33) ** 2)) for x in reversed(xs)]
+        blob(lips, "#5a1420", t, 4)
+        if open_wide:
+            fill(oval(0, 34, 13, 7, 16), "#ff6a7c", t)
+        for i in range(-3, 4):
+            x = i * 9
+            fill([(x - 4.5, grin_top(x - 4.5)), (x + 4.5, grin_top(x + 4.5)), (x, grin_top(x) + 10)], "#fffdf2", t)
+        for i in range(-3, 3):
+            x = i * 9 + 4.5
+            low = lambda v: grin_low(v) + drop * (1 - (v / 33) ** 2)
+            fill([(x - 4.5, low(x - 4.5)), (x + 4.5, low(x + 4.5)), (x, low(x) - 9)], "#fffdf2", t)
+        ink(lips, t, 3, INK, closed=True)
+
+    def draw(t):
+        if kind in ("sweet", "shut"):
+            for sx in (-1, 1):
+                if kind == "shut":
+                    line(quad((sx * 15 - 8, -6), (sx * 15, -17), (sx * 15 + 8, -6), 10), t, 3.6)
+                else:
+                    fill(oval(sx * 15, -9, 6.5, 12, 22), INK, t)
+                    fill([(sx * 15, -9), (sx * 15 + 8, -15), (sx * 15 + 8, -5)], "#ffe45c", t)  # the pie cut
+                    fill(oval(sx * 15 - 2, -15, 1.8, 3, 10), "#fffdf2", t)
+                line(quad((sx * 8, -27), (sx * 16, -32), (sx * 24, -26), 8), t, 2.6)
+            sweet_mouth(t)
+        elif kind == "smirk":
+            for sx in (-1, 1):
+                fill(oval(sx * 15, -7, 6.5, 9, 20), INK, t)
+                # heavy lids
+                blob([(sx * 5, -13), (sx * 26, -20), (sx * 27, -12), (sx * 6, -7)], "#ffc93d", t, 3)
+                fill(oval(sx * 15 - 2, -4, 1.6, 2.2, 8), "#fffdf2", t)
+            line([(-20, 14), (-6, 18), (10, 16), (23, 6)], t, 4)
+            line([(20, 2), (26, 7)], t, 3)
+        else:
+            for sx in (-1, 1):
+                blob([(sx * 6, -6), (sx * 27, -19), (sx * 29, -6), (sx * 17, 1), (sx * 7, -1)], "#fff3a8", t, 3)
+                fill(oval(sx * 13, -5, 3, 3.6, 10), INK, t)
+                blob([(sx * 2, -9), (sx * 28, -29), (sx * 32, -22), (sx * 5, -1)], "#5a1420", t, 3)
+            grin(t, kind == "laugh")
+    return draw
+
+
+def sky_rays_mad(t):
+    """Flames instead of rays."""
+    for i in range(16):
+        a = i * math.pi / 8
+        long = 112 if i % 2 == 0 else 86
+        bend = 0.16 if i % 2 == 0 else -0.12
+        tip = (long * math.cos(a + bend), long * math.sin(a + bend))
+        l, r = a - 0.2, a + 0.2
+        mid = ((long * 0.7) * math.cos(a - 0.1), (long * 0.7) * math.sin(a - 0.1))
+        pts = [(52 * math.cos(l), 52 * math.sin(l)), mid, tip, (52 * math.cos(r), 52 * math.sin(r))]
+        blob(pts, "#ff7a2e" if i % 2 == 0 else "#ffb83d", t, 4, SUN_MAD_LINE)
+
+
+def sky_sun_mad(t):
+    blob(oval(0, 0, 50, 50, 44, wobble=0.012), "#ff9a3d", t, 5, SUN_MAD_LINE)
+    fill(oval(0, 22, 44, 26, 30), "#f0642e55", t)
+    fill(oval(-16, -22, 18, 9, 20), "#ffd98aaa", t.at(0, 0, rot=-30))
+
+
 def sky_cloud(kind):
     shapes = [[(-70, 16, 26), (-34, 0, 34), (8, -8, 40), (50, 6, 30), (80, 20, 20)],
               [(-52, 10, 24), (-18, -6, 32), (26, 0, 30), (58, 14, 20)]]
@@ -1043,6 +1122,10 @@ def things():
             ("portal-out", 66, 96, 2, portal("#ffab3d", True)), ("pip-on", 18, 18, 2, pip(True)), ("pip-off", 18, 18, 2, pip(False)),
             ("horn", 88, 96, 2, horn), ("nozzle", 58, 52, 2, nozzle), ("pipe", 84, 28, 2, pipe), ("joint", 30, 30, 2, joint)]
     out += [("sky-rays", 210, 210, 2, sky_rays), ("sky-sun", 116, 116, 2, sky_sun),
+            ("sky-rays-mad", 250, 250, 2, sky_rays_mad), ("sky-sun-mad", 116, 116, 2, sky_sun_mad),
+            ("sun-sweet", 84, 84, 2, sun_face("sweet")), ("sun-shut", 84, 84, 2, sun_face("shut")),
+            ("sun-smirk", 84, 84, 2, sun_face("smirk")), ("sun-snarl", 84, 84, 2, sun_face("snarl")),
+            ("sun-laugh", 84, 96, 2, sun_face("laugh")),
             ("sky-cloud-0", 220, 110, 2, sky_cloud(0)), ("sky-cloud-1", 170, 90, 2, sky_cloud(1)),
             ("sky-hill-0", 510, 150, 1, sky_hill("#9bdc8c", "#84cd7c", "#5aa868")),
             ("sky-hill-1", 510, 150, 1, sky_hill("#6cc56f", "#58b463", "#3b8f52")), ("sky-suds", 300, 76, 2, sky_suds),

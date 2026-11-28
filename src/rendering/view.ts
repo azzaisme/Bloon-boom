@@ -361,18 +361,36 @@ export class View {
     const g = this.gust();
     const t = this.reducedMotion ? 0 : this.time;
     const m = Math.min(1.25, Math.max(0.7, sky / 520));
-    A.draw(ctx, "sky-rays", left + wide * 0.82, sky * 0.2, { sx: m, sy: m, rot: t * 0.12 });
-    A.draw(ctx, "sky-sun", left + wide * 0.82, sky * 0.2 + Math.sin(t * 1.1) * 2, { sx: m, sy: m, rot: Math.sin(t * 0.7) * 0.06 });
+    // The sun is the villain: sugar-sweet while calm, then it heats up, grows teeth and leans in over the bubbles.
+    const fit = this.mood.tantrum;
+    const mad = fit ? 1 : Math.max(0, (this.mood.grudge - 0.6) / 0.4);
+    const lunge = fit ? (fit.warn > 0 ? 1 : 0.7) : mad * mad * 0.35;
+    const sx0 = left + wide * 0.82 - 46 * m * lunge;
+    const sy0 = sky * 0.2 + 30 * m * lunge;
+    const size = m * (1 + 0.38 * lunge);
     ctx.save();
-    ctx.translate(left + wide * 0.82, sky * 0.2 + Math.sin(t * 1.1) * 2);
-    ctx.rotate(Math.sin(t * 0.7) * 0.06);
-    // the angrier it is, the bigger it looms and the harder it shakes
-    const mad = this.mood.tantrum ? 1 : Math.max(0, (this.mood.grudge - 0.6) / 0.4);
-    const loom = m * (1 + 0.12 * mad);
-    ctx.translate(Math.sin(t * 47) * 2.2 * mad, 0);
-    ctx.scale(loom, loom);
-    this.drawFace(FACE.sun, 77, t);
-    if (mad > 0.25) A.draw(ctx, "face-brows", 0, -17, { sx: 2.5, sy: 2.5 });
+    ctx.translate(sx0 + Math.sin(t * 47) * 2.2 * mad, sy0 + Math.sin(t * (1.1 + mad * 5)) * 2);
+    ctx.scale(size, size);
+    ctx.save();
+    ctx.rotate(t * (0.12 + mad * 0.5));
+    // the flames grow out from behind the rays (a fade would turn them grey against the sky)
+    if (mad > 0) A.draw(ctx, "sky-rays-mad", 0, 0, { sx: 0.5 + 0.5 * mad, sy: 0.5 + 0.5 * mad });
+    if (mad < 0.7) A.draw(ctx, "sky-rays", 0, 0);
+    ctx.restore();
+    // calm, it sways like a dancer; angry, it tips forward
+    ctx.rotate(Math.sin(t * 0.7) * 0.1 * (1 - mad) - 0.18 * lunge);
+    A.draw(ctx, "sky-sun", 0, 0);
+    if (mad > 0) {
+      ctx.globalAlpha = mad;
+      A.draw(ctx, "sky-sun-mad", 0, 0);
+      ctx.globalAlpha = 1;
+    }
+    let face = "sun-sweet";
+    if (fit && fit.warn <= 0) face = Math.floor(t * 7) % 2 ? "sun-laugh" : "sun-snarl"; // cackling
+    else if (fit || mad > 0.55) face = "sun-snarl";
+    else if (mad > 0) face = "sun-smirk";
+    else if ((t * 0.31 + 0.2) % 1 < 0.035) face = "sun-shut";
+    A.draw(ctx, face, 0, face === "sun-laugh" ? 6 : 0);
     ctx.restore();
     const gale = this.mood.tantrum;
     if (gale && gale.what === "gust" && gale.warn <= 0 && !this.reducedMotion) {
@@ -966,7 +984,6 @@ export class View {
 interface Face { x: number; y: number; s: number; mouth: boolean }
 const FACE: Record<string, Face> = {
   cactus: { x: 0, y: -5, s: 1, mouth: true },
-  sun: { x: 0, y: -8, s: 2.5, mouth: true },
   lamp: { x: 0, y: -4, s: 0.95, mouth: true },
   dumbfan: { x: 0, y: -4, s: 0.85, mouth: true },
   dryer: { x: -6, y: -6, s: 1.15, mouth: true },
