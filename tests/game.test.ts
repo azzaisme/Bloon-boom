@@ -460,7 +460,7 @@ describe("the spike wall", () => {
 
 describe("unlockables", () => {
   it("there are fifty-six, with nine shaped bubble types and the rainbow", () => {
-    expect(UNLOCK_TOTAL).toBe(66);
+    expect(UNLOCK_TOTAL).toBe(76);
     expect(new Set(UNLOCKS.map((u) => u.id)).size).toBe(UNLOCKS.length);
     expect(UNLOCKS.filter((u) => u.group === "types").length).toBe(15);
   });
@@ -523,6 +523,49 @@ describe("unlockables", () => {
     g.load(d);
     // each on the square its old spot fell in
     expect(g.gadgets.filter((o) => o.kind === "fan").map((o) => Math.floor(o.fx * GRID.cols))).toEqual([2, 8]);
+  });
+
+  it("the silly gadgets each do their one dumb thing", () => {
+    const g = empty();
+    g.tier = 4;
+    g.wallet = 1e15;
+    const stand = (id: string, fx: number, fy: number) => {
+      expect(g.buy(id)).toBe(true);
+      const o = g.gadgets[g.gadgets.length - 1];
+      o.fx = fx;
+      o.fy = fy;
+      return g.gadgetPos(o);
+    };
+    const at = (p: { x: number; y: number }, dx = 0, dy = 0) => put(g, p.x + dx, p.y + dy, 0);
+
+    const duck = at(stand("duck", 0.1, 0.2), 20);
+    const r = duck.r;
+    run(g, 0.1);
+    expect(duck.r).toBeCloseTo(r * GADGET.duckGrowth);
+
+    const toast = at(stand("toaster", 0.3, 0.5));
+    const age = toast.age;
+    run(g, 0.05);
+    expect(toast.age).toBeGreaterThan(age + GADGET.toasterRipen - 0.01);
+    expect(toast.vy).toBeLessThan(0);
+
+    const tramp = stand("trampoline", 0.5, 0.8);
+    const up = at(tramp, 0, -20);
+    up.vy = 100;
+    run(g, 0.05);
+    expect(up.vy).toBeLessThan(-200);
+
+    const gnome = stand("gnome", 0.7, 0.2);
+    const seen = at(gnome, 40);
+    const far = at(gnome, 0, 300);
+    far.age = seen.age = 30;
+    expect(g.worth(seen)).toBeGreaterThan(g.worth(far));
+
+    const pig = at(stand("pig", 0.9, 0.8), 20);
+    const coins = g.coins.length;
+    run(g, 0.05);
+    expect(g.coins.length).toBe(coins + 1);
+    expect(pig.life).toBe("live");
   });
 
   it("gadgets stand on a grid, one to a square", () => {

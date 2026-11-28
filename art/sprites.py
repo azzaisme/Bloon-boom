@@ -724,6 +724,145 @@ def ui_things():
     return out
 
 
+# ------------------------------------------------------------------ the silly gadgets
+# Each has the cross-eyed look of something that should not be here.
+
+def derp(t, x, y, s=1.0, gap=9.0):
+    """Two eyes of different sizes, looking at each other."""
+    for dx, rx, ry, px in ((-gap, 6.5, 8, 2.2), (gap, 4.8, 6, -1.8)):
+        blob(oval(x + dx * s, y, rx * s, ry * s, 16), "#fffdf2", t, 2.6)
+        fill(oval(x + (dx + px) * s, y + 0.8 * s, 2.5 * s, 3.2 * s, 10), INK, t)
+
+
+def duck(t):
+    blob(spline([(-28, 6), (-22, -6), (-4, -2), (16, -4), (30, -14), (28, 10), (14, 26), (-12, 26)], True, 8), "#ffd447", t, 5)
+    disc(-8, -14, 17, "#ffd447", t, 5)
+    blob(spline([(-24, -14), (-38, -10), (-36, -4), (-22, -6)], True, 6), "#ff8a2e", t, 3.5)
+    derp(t, -9, -18, 0.8, 7)
+    line(arc(10, 8, 12, 0.3, 2.2, 8), t, 2.6, "#d9a51c")
+    fill(oval(-14, -26, 5, 2.6, 10), "#fffdf2bb", t.at(0, 0, rot=-30))
+
+
+def trampoline(t):
+    for x in (-28, 28):
+        line([(x * 0.8, -6), (x, 18)], t, 5)
+        line([(x * 0.8, -6), (x, 18)], t, 2.4, "#c9cee0")
+    for k in range(5):
+        x = -24 + k * 12
+        line([(x, -6), (x + 3, 2), (x - 3, 6)], t, 1.8, "#8d93a8")
+    blob(oval(0, -9, 36, 8, 30), "#3fc4ee", t, 4.5)
+    fill(oval(0, -9, 26, 4.5, 24), "#1d6f8f", t)
+    fill(oval(-14, -12, 9, 1.8, 10), "#fffdf2aa", t)
+
+
+def banana(t):
+    for rot, flip in ((-70, 1), (0, 1), (70, 1)):
+        b = t.at(0, 4, rot=rot)
+        blob(spline([(-5, 0), (-10, 16), (-6, 30), (2, 34), (8, 24), (6, 0)], True, 7), "#ffe45c", b, 4)
+        fill(spline([(-2, 4), (-4, 18), (0, 28), (3, 18), (2, 4)], True, 6), "#fff6c2", b)
+    blob(rrect(-6, -16, 12, 20, 5), "#ffd447", t, 4)
+    blob(rrect(-3.5, -22, 7, 7, 2), "#6b4a2e", t, 3)
+    for x in (-3, 3):
+        fill(oval(x, -6, 1.6, 2.2, 8), INK, t)
+
+
+def cat(t):
+    for sx in (-1, 1):
+        blob([(sx * 26, -8), (sx * 30, -34), (sx * 8, -24)], "#f29a3e", t, 4.5)
+        fill([(sx * 23, -14), (sx * 26, -27), (sx * 14, -22)], "#ffb9c4", t)
+    blob(oval(0, 0, 30, 26, 34, wobble=0.015), "#f29a3e", t, 5)
+    for x in (-10, 0, 10):
+        line([(x, -24), (x * 0.9, -15)], t, 2.6, "#c9702a")
+    derp(t, 0, -4, 1.0, 11)
+    blob([(-4, 6), (4, 6), (0, 11)], "#ff6a9c", t, 2.4)
+    line(spline([(-8, 15), (-3, 17), (0, 12), (3, 17), (8, 15)], False, 6), t, 2.4)
+    for sx in (-1, 1):
+        for dy in (-3, 3):
+            line([(sx * 14, 12 + dy * 0.4), (sx * 34, 10 + dy * 2)], t, 1.6)
+    # one paw up, ready
+    blob(oval(27, 20, 9, 7, 14), "#fffdf2", t, 3.5)
+
+
+def toaster(t):
+    for x in (-10, 10):
+        blob(rrect(x - 8, -32, 16, 24, 5), "#e8b56a", t, 3.5)
+        line(rrect(x - 4.5, -28, 9, 16, 3), t, 1.8, "#b9824a")
+    blob(rrect(-30, -16, 60, 44, 10), "#c9d2e3", t, 5)
+    fill(rrect(-25, -12, 20, 5, 2), "#fffdf2cc", t)
+    line([(-20, -16), (20, -16)], t, 3.5)
+    derp(t, -4, 2, 0.95, 10)
+    line(arc(-4, 12, 10, 0.3, math.pi - 0.3, 8), t, 2.6)
+    blob(rrect(31, -6, 7, 12, 3), "#d9503f", t, 3)
+    for x in (-20, 20):
+        blob(rrect(x - 5, 27, 10, 6, 2), "#3a3f58", t, 3)
+
+
+def dryer(t):
+    """Points along +x, like the fan's arrow."""
+    blob(rrect(-18, 8, 16, 30, 6), "#c93f6f", t, 4.5)
+    blob(spline([(-30, -12), (-22, -22), (10, -20), (30, -14), (34, 0), (30, 14), (10, 20), (-22, 22), (-30, 12)], True, 8),
+         "#ff6a9c", t, 5)
+    blob(oval(33, 0, 5, 14, 18), "#3a3f58", t, 4)
+    for y in (-7, 0, 7):
+        line([(31, y), (35, y)], t, 1.8, "#c9d2e3")
+    derp(t, -6, -4, 0.9, 10)
+    line(arc(-6, 6, 9, 0.3, math.pi - 0.3, 8), t, 2.6)
+    fill(oval(-16, -15, 8, 2.6, 10), "#fffdf2aa", t.at(0, 0, rot=-8))
+
+
+def cushion(t):
+    blob(spline([(20, -10), (36, -16), (40, -8), (26, 0)], True, 6), "#d9503f", t, 4)
+    blob(oval(-4, 4, 30, 24, 34, wobble=0.03), "#ff6a9c", t, 5)
+    line(oval(-4, 4, 21, 16, 26), t, 2.2, "#c93f6f")
+    derp(t, -6, 0, 0.95, 10)
+    blob(oval(-6, 14, 5, 4, 12), "#7a2438", t, 2.6)
+    fill(oval(-18, -12, 8, 3, 10), "#fffdf2aa", t.at(0, 0, rot=-25))
+
+
+def pig(t):
+    for x in (-16, 16):
+        blob(rrect(x - 6, 18, 12, 12, 4), "#ff8fb0", t, 4)
+    for sx in (-1, 1):
+        blob([(sx * 12, -20), (sx * 26, -30), (sx * 24, -12)], "#ff8fb0", t, 4)
+    blob(oval(0, 2, 32, 25, 34, wobble=0.015), "#ffa9c2", t, 5)
+    blob(rrect(-9, -24, 18, 5, 2), "#7a2438", t, 2.6)
+    derp(t, -2, -6, 0.9, 12)
+    blob(oval(-2, 9, 11, 8, 18), "#ff7fa3", t, 3.5)
+    for x in (-6, 2):
+        fill(oval(x, 9, 2, 3, 8), "#7a2438", t)
+    line(spline([(30, 0), (38, -4), (36, 4), (40, 6)], False, 6), t, 2.6, "#ff7fa3")
+
+
+def disco(t):
+    line([(0, -38), (0, -24)], t, 2.6)
+    disc(0, 2, 27, "#c9d2e3", t, 5)
+    for k in range(-2, 3):
+        line(arc(0, 2, 25, -math.pi / 2, math.pi / 2, 12, ry=25), t.at(0, 0), 0.1)
+        line([(k * 10 * 0.95, 2 - math.sqrt(max(0, 25 ** 2 - (k * 10) ** 2))), (k * 10 * 0.95, 2 + math.sqrt(max(0, 25 ** 2 - (k * 10) ** 2)))],
+             t, 1.6, "#8d93a8")
+        y = 2 + k * 10
+        w = math.sqrt(max(0, 25 ** 2 - (k * 10) ** 2))
+        line([(-w, y), (w, y)], t, 1.6, "#8d93a8")
+    for x, y, c in ((-12, -8, "#ff6a9c"), (8, -12, "#3fc4ee"), (-4, 8, "#ffe45c"), (14, 6, "#5fd98a"), (-14, 14, "#a877f2")):
+        fill(rrect(x - 4, y - 4, 8, 8, 1.5), c, t)
+    # sunglasses, because of course
+    for x in (-9, 9):
+        blob(rrect(x - 8, -4, 16, 10, 4), "#17122b", t, 2)
+    line([(-1, -1), (1, -1)], t, 2.4)
+    line(arc(0, 14, 7, 0.3, math.pi - 0.3, 6), t, 2.4)
+
+
+def gnome(t):
+    blob(rrect(-15, 12, 30, 22, 8), "#3f7fd9", t, 4.5)
+    blob(spline([(-19, -2), (-17, 16), (-8, 28), (0, 31), (8, 28), (17, 16), (19, -2)], True, 7), "#fffdf2", t, 4.5)
+    blob(oval(0, -6, 17, 12, 22), "#f6c9a4", t, 4)
+    blob(spline([(-21, -8), (-10, -24), (2, -40), (10, -24), (21, -8), (0, -12)], True, 7), "#d9503f", t, 5)
+    for x in (-7, 7):
+        fill(oval(x, -6, 2, 2.8, 8), INK, t)
+    blob(oval(0, 0, 6, 5, 12), "#f29a8a", t, 2.6)
+    line(arc(0, 6, 7, 0.4, math.pi - 0.4, 6), t, 2.2, "#c9cee0")
+
+
 # ------------------------------------------------------------------ the backdrop
 # A bright day over green hills.  Outlines here are softer than the ink, so the scenery sits behind the bubbles.
 
@@ -837,7 +976,11 @@ def things():
     for level in range(5):
         out += [(f"spike-{level}-0", 40, 48, 2, spike(level, 0)), (f"spike-{level}-1", 40, 48, 2, spike(level, 1)),
                 (f"wall-{level}", 38, 126, 2, wall(level))]
-    out += [("fan-body", 76, 76, 2, fan_body), ("dumb-stand", 76, 136, 2, dumb_stand), ("dumb-blades", 84, 84, 2, dumb_blades), ("dumb-hub", 44, 52, 2, dumb_hub), ("fan-blades", 60, 60, 2, fan_blades), ("fan-arrow", 30, 36, 2, fan_arrow),
+    out += [("fan-body", 76, 76, 2, fan_body), ("duck", 84, 70, 2, duck), ("trampoline", 80, 44, 2, trampoline), ("banana", 80, 80, 2, banana),
+            ("cat", 80, 76, 2, cat), ("toaster", 84, 76, 2, toaster), ("dryer", 84, 84, 2, dryer), ("cushion", 92, 68, 2, cushion),
+            ("pig", 88, 72, 2, pig), ("disco", 64, 84, 2, disco), ("gnome", 52, 84, 2, gnome),
+            ("zone-disco", 250, 250, 1, zone(120, "#ff6a9c18", "#a877f299")), ("zone-gnome", 270, 270, 1, zone(130, "#5fd98a14", "#3b8f5299")),
+            ("dumb-stand", 76, 136, 2, dumb_stand), ("dumb-blades", 84, 84, 2, dumb_blades), ("dumb-hub", 44, 52, 2, dumb_hub), ("fan-blades", 60, 60, 2, fan_blades), ("fan-arrow", 30, 36, 2, fan_arrow),
             ("bumper", 80, 80, 2, bumper(False)), ("bumper-lit", 80, 80, 2, bumper(True)), ("plank", 184, 30, 2, plank),
             ("zone-vortex", 340, 340, 1, zone(165, "#8a6cc91c", "#a877f288")), ("vortex-swirl", 320, 320, 1, vortex_swirl),
             ("vortex-core", 38, 38, 2, vortex_core),

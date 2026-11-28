@@ -13,6 +13,11 @@ const HOOP_SPECIAL: Partial<Record<HoopType, Special>> = {
   magnet: "magnet", ghost: "ghost",
 };
 
+/** The once-only gadgets: a bubble carries one bit for each that has had its turn with it. */
+const MET = { duck: 1, toaster: 2, disco: 4, pig: 8 };
+/** A bit for each kind of hoop, so a bubble remembers which it has been through however many gadgets there are. */
+const HOOP_BIT: Record<string, number> = Object.fromEntries(UNLOCKS.filter((u) => u.hoop).map((u, i) => [u.hoop!, i]));
+
 /**
  * The whole game without a screen.  Bubbles are blown in on the left and a
  * breeze carries them to the spike wall on the right, where they always pop.
@@ -404,7 +409,7 @@ export class Game {
       if (g.stowed) continue;
       const gx = a.x + g.fx * a.w;
       const gy = a.y + g.fy * a.h;
-      if (g.kind === "fan" || g.kind === "dumbfan") {
+      if (g.kind === "fan" || g.kind === "dumbfan" || g.kind === "dryer") {
         const aim = this.fanAim(g);
         const force = GADGET.fanForce * (g.kind === "dumbfan" ? GADGET.dumbForce : 1);
         const cx = Math.cos(aim);
@@ -419,6 +424,7 @@ export class Game {
           const f = force * (1 - d / GADGET.fanRange) * along * h;
           b.vx += cx * f;
           b.vy += cy * f;
+          if (g.kind === "dryer") b.age += GADGET.dryerRate * h * (1 - d / GADGET.fanRange);
         }
       } else if (g.kind === "vortex") {
         for (const b of bs) {
@@ -511,15 +517,135 @@ export class Game {
     return this.gadgets.filter((g) => !g.stowed).length;
   }
 
+  /** Bubbles pressing on a round gadget are pushed back out and bounced; fn runs for each one. */
+  private bounceOff(x: number, y: number, radius: number, kick: number, fn: (b: Bubble) => void): void {
+    for (const b of this.bubbles) {
+      if (b.life === "popped") continue;
+      const dx = b.x - x;
+      const dy = b.y - y;
+      const d = Math.hypot(dx, dy) || 0.001;
+      const min = radius + b.r;
+      if (d >= min) continue;
+      const nx = dx / d;
+      const ny = dy / d;
+      b.x = x + nx * min;
+      b.y = y + ny * min;
+      const into = b.vx * nx + b.vy * ny;
+      if (into < 0) {
+        b.vx -= 2 * into * nx;
+        b.vy -= 2 * into * ny;
+      }
+      b.vx += nx * kick;
+      b.vy += ny * kick;
+      fn(b);
+    }
+  }
+
+  /** True the first time only: marks that this once-only gadget has had its turn with the bubble. */
+  private firstMeeting(b: Bubble, bit: number): boolean {
+    if ((b.met ?? 0) & bit) return false;
+    b.met = (b.met ?? 0) | bit;
+    return true;
+  }
+
   private touchGadgets(h: number): void {
-    void h;
     for (const g of this.gadgets) {
       if (g.stowed) continue;
       const { x, y } = this.gadgetPos(g);
+      const did = (bx = x, by = y) => this.fx.push({ kind: "gadget", gadget: g.id, x: bx, y: by, what: g.kind });
       switch (g.kind) {
+        case "duck":
+          this.bounceOff(x, y, 28, 110, (b) => {
+            if (!this.firstMeeting(b, MET.duck)) return;
+            b.r *= GADGET.duckGrowth;
+            did(b.x, b.y);
+          });
+          break;
+        case "pig":
+          this.bounceOff(x, y, 30, 110, (b) => {
+            if (b.life !== "live" || !this.firstMeeting(b, MET.pig)) return;
+            this.drop(b.x, b.y, Math.max(1, Math.round(this.worth(b) * GADGET.pigShare)));
+            did(b.x, b.y);
+          });
+          break;
+        case "cat":
+          this.bounceOff(x, y, 28, 0, (b) => {
+            if (b.bounceWait > 0 || b.life !== "live") return;
+            b.bounceWait = 0.35;
+            did(b.x, b.y);
+            if (this.rng.int(GADGET.catPopOneIn) === 0) {
+              this.pop(b, "cactus");
+              return;
+            }
+            const a = this.rng.range(0, Math.PI * 2);
+            b.vx = Math.cos(a) * GADGET.catSwat;
+            b.vy = Math.sin(a) * GADGET.catSwat;
+          });
+          break;
+        case "banana":
+          for (const b of this.bubbles) {
+            if (b.life === "popped" || b.bounceWait > 0 || Math.hypot(b.x - x, b.y - y) > 26 + b.r) continue;
+            b.bounceWait = 0.7;
+            const sp = Math.hypot(b.vx, b.vy) || 1;
+            const to = Math.max(sp * 2, GADGET.bananaSkid);
+            b.vx = (b.vx / sp) * to;
+            b.vy = (b.vy / sp) * to;
+            did(b.x, b.y);
+          }
+          break;
+        case "trampoline":
+          for (const b of this.bubbles) {
+            if (b.life === "popped" || Math.abs(b.x - x) > 34 + b.r * 0.4 || b.y < y - b.r - 12 || b.y > y + 12) continue;
+            b.y = y - b.r - 12;
+            b.vy = -GADGET.trampolineKick;
+            if (b.bounceWait <= 0) {
+              b.bounceWait = 0.25;
+              did(b.x, y);
+            }
+          }
+          break;
+        case "toaster":
+          for (const b of this.bubbles) {
+            if (b.life !== "live" || Math.hypot(b.x - x, b.y - y) > 26 + b.r || !this.firstMeeting(b, MET.toaster)) continue;
+            b.age += GADGET.toasterRipen;
+            b.x = x;
+            b.y = y - 30 - b.r;
+            b.vx *= 0.3;
+            b.vy = -GADGET.toasterPop;
+            did(x, y - 24);
+          }
+          break;
+        case "cushion": {
+          g.wait = Math.max(0, (g.wait ?? 0) - h);
+          if (g.wait > 0) break;
+          if (!this.bubbles.some((b) => b.life !== "popped" && Math.hypot(b.x - x, b.y - y) < 24 + b.r)) break;
+          g.wait = GADGET.cushionWait;
+          for (const b of this.bubbles) {
+            if (b.life === "popped") continue;
+            const dx = b.x - x;
+            const dy = b.y - y;
+            const d = Math.hypot(dx, dy) || 0.001;
+            if (d > GADGET.cushionRadius) continue;
+            const k = GADGET.cushionBlast * (1 - d / GADGET.cushionRadius);
+            b.vx += (dx / d) * k;
+            b.vy += (dy / d) * k;
+          }
+          did();
+          break;
+        }
+        case "disco":
+          if (this.colours() < 2) break;
+          for (const b of this.bubbles) {
+            if (b.life !== "live" || b.colour === RAINBOW || Math.hypot(b.x - x, b.y - y) > GADGET.discoRadius) continue;
+            if (!this.firstMeeting(b, MET.disco)) continue;
+            // some other colour than the one it came in with
+            b.colour = (b.colour + 1 + this.rng.int(this.colours() - 1)) % this.colours();
+            did(b.x, b.y);
+          }
+          break;
         case "hoop": {
           if (g.charges <= 0) break;
-          const bit = 1 << g.id;
+          const bit = 1 << (HOOP_BIT[g.hoop ?? ""] ?? 0);
           for (const b of this.bubbles) {
             if (b.life !== "live" || b.hoopMask & bit) continue;
             if ((b.prevX - x) * (b.x - x) > 0) continue; // did not cross the hoop's line this step
@@ -649,7 +775,7 @@ export class Game {
   tapGadget(id: number): boolean {
     const g = this.gadgets.find((o) => o.id === id);
     if (!g || g.stowed) return false;
-    if (g.kind === "fan" || g.kind === "dumbfan" || g.kind === "wall") {
+    if (g.kind === "fan" || g.kind === "dumbfan" || g.kind === "dryer" || g.kind === "wall") {
       g.angle = (g.angle + Math.PI / 4) % (Math.PI * 2);
       return true;
     }
@@ -738,7 +864,7 @@ export class Game {
       id: this.nextGadgetId++, unlock: u.id, kind: u.gadget!, hoop: u.hoop,
       // spread out so a new one never lands on top of another
       fx: 0.22 + 0.6 * ((n * 0.618) % 1), fy: 0.2 + 0.6 * ((n * 0.381 + 0.3) % 1), fx2: 0.12, fy2: 0.5,
-      angle: u.gadget === "fan" || u.gadget === "dumbfan" ? -Math.PI / 2 : u.gadget === "wall" ? Math.PI / 4 : 0,
+      angle: u.gadget === "fan" || u.gadget === "dumbfan" || u.gadget === "dryer" ? -Math.PI / 2 : u.gadget === "wall" ? Math.PI / 4 : 0,
       colour: this.colours() - 1, charges: 0, stowed: this.placed() >= this.slots(),
     };
     g.charges = this.hoopCharges(g);
@@ -818,7 +944,14 @@ export class Game {
 
   /** What the spikes would pay for this bubble right now, before any chain bonus: the number written on it. */
   worth(b: Bubble): number {
-    return Math.max(1, Math.round(this.rank(b) * this.ripeness(b.age) * SPIKES[this.spikes].pay));
+    // every gnome that can see it claps, and it pays more
+    let seen = 0;
+    for (const g of this.gadgets) {
+      if (g.kind !== "gnome" || g.stowed) continue;
+      const p = this.gadgetPos(g);
+      if (Math.hypot(b.x - p.x, b.y - p.y) < GADGET.gnomeRadius) seen++;
+    }
+    return Math.max(1, Math.round(this.rank(b) * this.ripeness(b.age) * SPIKES[this.spikes].pay * (1 + GADGET.gnomePay * seen)));
   }
 
   private pop(b: Bubble, cause: Cause): void {

@@ -145,7 +145,7 @@ export class View {
           this.bolts.push({ x1: f.x1, y1: f.y1, x2: f.x2, y2: f.y2, wait: Math.max(0, f.delay - 0.09), age: 0, seed: Math.random() * 100 });
           break;
         case "gadget":
-          if (f.what === "bumper") this.bumps.set(f.gadget, 1);
+          if (f.what !== "portal" && f.what !== "hoop") this.bumps.set(f.gadget, 1);
           if (this.sparks.length < 80) {
             const colour = f.what === "portal" ? "#ffab3d" : f.what === "bumper" ? "#fff27a" : "#fffdf2";
             for (let i = 0; i < (f.what === "bumper" ? 2 : 5); i++) {
@@ -457,7 +457,8 @@ export class View {
         if (this.tags.length < 90) this.tags.push({ x: b.x, y: b.y - b.r, text: `x${fmt(rank / v.rank)}`, age: 0, big: true });
       } else if (step > v.step) {
         v.pulse = 1;
-        if (this.tags.length < 60) this.tags.push({ x: b.x + b.r * 0.5, y: b.y - b.r * 0.8, text: `x${step}`, age: 0, big: false });
+        // "x1" says nothing: the tag starts at x2
+        if (step >= 2 && this.tags.length < 60) this.tags.push({ x: b.x + b.r * 0.5, y: b.y - b.r * 0.8, text: `x${step}`, age: 0, big: false });
       }
       v.step = step;
       v.rank = rank;
@@ -661,6 +662,48 @@ export class View {
         break;
       case "cactus":
         A.draw(ctx, "cactus", 0, 0);
+        break;
+      case "dryer": {
+        // hot air the way it points
+        ctx.save();
+        ctx.rotate(g.angle);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#ffb83daa";
+        for (let i = -1; i <= 1; i++) {
+          const o = ((t * 160 + i * 40) % 120 + 120) % 120;
+          ctx.beginPath();
+          ctx.moveTo(64 + o, i * 20);
+          ctx.lineTo(94 + o, i * 20);
+          ctx.stroke();
+        }
+        // kept the right way up when it points left
+        const up = Math.cos(g.angle) < -0.01 ? -1 : 1;
+        A.draw(ctx, "dryer", 0, 0, { sy: up, sx: 1 + bump * 0.15 });
+        ctx.restore();
+        break;
+      }
+      case "disco":
+        A.draw(ctx, "zone-disco", 0, 0, { rot: t * 0.5 });
+        A.draw(ctx, "disco", 0, 0, { rot: Math.sin(t * 2) * 0.12, sx: 1 + bump * 0.15, sy: 1 + bump * 0.15 });
+        break;
+      case "gnome":
+        A.draw(ctx, "zone-gnome", 0, 0);
+        A.draw(ctx, "gnome", 0, 0);
+        break;
+      case "cushion":
+        // flat right after it has let rip, then filling again
+        A.draw(ctx, "cushion", 0, 0, { sx: 1 + bump * 0.2, sy: (g.wait ?? 0) > 0 ? 0.55 + 0.45 * (1 - (g.wait ?? 0) / GADGET.cushionWait) : 1 });
+        break;
+      case "duck":
+      case "pig":
+      case "cat":
+      case "toaster":
+      case "banana":
+        // squashed by whatever just hit it
+        A.draw(ctx, g.kind, 0, 0, { sx: 1 + bump * 0.22, sy: 1 - bump * 0.18, rot: g.kind === "cat" ? Math.sin(t * 1.3 + g.id) * 0.06 : 0 });
+        break;
+      case "trampoline":
+        A.draw(ctx, "trampoline", 0, bump * 5, { sy: 1 - bump * 0.3 });
         break;
       case "portal": {
         A.draw(ctx, "portal-in", 0, 0);

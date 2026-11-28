@@ -29,7 +29,7 @@ export const TIERS: MachineTier[] = [
   { name: "Bubble Blower", capacity: 14, nozzles: 2, cost: 50, slots: 10, perSecond: 0.5 },
   { name: "Bubble Generator", capacity: 30, nozzles: 3, cost: 20000, slots: 14, perSecond: 1.5 },
   { name: "Bubble Factory", capacity: 60, nozzles: 4, cost: 15000000, slots: 18, perSecond: 4 },
-  { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 1200000000, slots: 24, perSecond: 8 },
+  { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 1800000000, slots: 24, perSecond: 8 },
   { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 60000000000, slots: 30, perSecond: 16 },
   // past the top of the building: the same eight nozzles, and each machine changes a rule
   { name: "Bubble Foundry", capacity: 200, nozzles: 8, cost: 500000000000, slots: 36, perSecond: 20, rule: "Bubbles are born already ripened, as if four seconds old." },
@@ -143,7 +143,7 @@ export const POWER = {
 };
 
 export type HoopType = "paint" | "pump" | "star" | "gilding" | "fuse" | "spark" | "heart" | "twin" | "clock" | "magnet" | "ghost" | "rainbow";
-export type GadgetKind = "fan" | "dumbfan" | "bumper" | "wall" | "vortex" | "portal" | "lamp" | "freezer" | "cactus" | "hoop";
+export type GadgetKind = "fan" | "dumbfan" | "dryer" | "duck" | "trampoline" | "banana" | "cat" | "toaster" | "cushion" | "pig" | "disco" | "gnome" | "bumper" | "wall" | "vortex" | "portal" | "lamp" | "freezer" | "cactus" | "hoop";
 
 /** Gadgets stand on a grid across the arena, one to a square: this many squares across and down. */
 export const GRID = { cols: 12, rows: 6 };
@@ -175,6 +175,29 @@ export const GADGET = {
   freezerRadius: 140,
   freezerDrag: 5,
   cactusRadius: 26,
+  /** The silly ones.  A hair dryer is a fan whose air also ripens, this many extra seconds a second. */
+  dryerRate: 1.5,
+  /** A rubber duck squeezes a bubble this much bigger, once. */
+  duckGrowth: 1.2,
+  trampolineKick: 520,
+  /** A banana peel sends a bubble off at twice its speed, and never slower than this. */
+  bananaSkid: 380,
+  /** A cat bats a bubble away this fast; one time in this many it pops it instead. */
+  catSwat: 460,
+  catPopOneIn: 8,
+  /** A toaster adds this many seconds of age, once, and throws the bubble up this fast. */
+  toasterRipen: 4,
+  toasterPop: 420,
+  /** A whoopee cushion shoves everything within this far, this hard, then needs this long to fill again. */
+  cushionRadius: 170,
+  cushionBlast: 520,
+  cushionWait: 1.2,
+  /** A piggy bank drops a coin worth this share of the bubble, once, and the bubble flies on. */
+  pigShare: 0.25,
+  discoRadius: 120,
+  /** A bubble popped where a gnome can see it pays this much more, for each gnome watching. */
+  gnomeRadius: 130,
+  gnomePay: 0.3,
 };
 
 export type UnlockGroup = "types" | "gadgets" | "hoops" | "boosts";
@@ -271,9 +294,19 @@ export const UNLOCKS: Unlock[] = [
   gadget("dumbfan", "dumbfan", "Dumb fan", 25, 0, 6, "Swings its head from side to side and blows wherever it happens to be looking. Tap it to turn its foot."),
   gadget("bumper", "bumper", "Bumper", 45, 0, 6, "Bounces bubbles away. Every bounce ripens the bubble by a second."),
   gadget("wall", "wall", "Plank", 110, 1, 6, "A plank bubbles slide along. Tap it to turn it."),
+  gadget("duck", "duck", "Rubber duck", 70, 0, 4, "Bubbles bounce off it with a squeak. The first squeeze leaves a bubble a fifth bigger, so its pop reaches further."),
+  gadget("trampoline", "trampoline", "Trampoline", 150, 1, 4, "Flings whatever lands on it straight up."),
+  gadget("banana", "banana", "Banana peel", 300, 1, 4, "A bubble that touches it slips and shoots off twice as fast."),
+  gadget("cat", "cat", "Cat", 600, 2, 3, "Bats bubbles away in any direction it likes. One time in eight it pops the bubble instead. It is a cat."),
+  gadget("toaster", "toaster", "Toaster", 1500, 2, 4, "Toasts each bubble once: it pops up four seconds riper."),
+  gadget("dryer", "dryer", "Hair dryer", 2500, 2, 4, "A fan with hot air: bubbles in its draught ripen faster. Tap it to turn it."),
   gadget("cactus", "cactus", "Cactus", 500, 2, 4, "Pops whatever touches it, to set off a chain where you want one."),
   gadget("vortex", "vortex", "Whirlpool", 800, 2, 4, "Bubbles circle it for a while before the breeze wins."),
   gadget("lamp", "lamp", "Sun lamp", 5000, 3, 4, "Bubbles in its light ripen three times as fast."),
+  gadget("cushion", "cushion", "Whoopee cushion", 4000, 3, 3, "Sit a bubble on it and it lets rip: everything nearby is blown outwards."),
+  gadget("pig", "pig", "Piggy bank", 9000, 3, 3, "The first time a bubble bumps it, a coin worth a quarter of the bubble falls out. The bubble flies on."),
+  gadget("disco", "disco", "Disco ball", 20000, 3, 3, "Bubbles that drift into its light come out some other colour. Which one is anybody's guess."),
+  gadget("gnome", "gnome", "Garden gnome", 40000, 4, 3, "Stands there. A bubble popped where he can see it pays 30% more, because he claps."),
   gadget("freezer", "freezer", "Cold patch", 12000, 3, 4, "Bubbles crawl through it, and keep ripening while they do."),
   gadget("portal", "portal", "Portal", 70000, 4, 3, "In at the blue end, out at the orange. A bubble can take it twice."),
 

@@ -33,6 +33,8 @@ export interface Bubble {
   wrapped: boolean;
   /** The rare giant: pays many times over. */
   jackpot: boolean;
+  /** One bit for each once-only gadget that has had its turn with this bubble (see MET in game.ts). */
+  met?: number;
 }
 
 export interface Gadget {
@@ -52,6 +54,8 @@ export interface Gadget {
   /** Colour a paint hoop gives. */
   colour: number;
   charges: number;
+  /** Seconds until a whoopee cushion has filled again. */
+  wait?: number;
   /** Owned but not out in the arena. */
   stowed: boolean;
 }
