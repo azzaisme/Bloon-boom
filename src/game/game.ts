@@ -51,6 +51,8 @@ export class Game {
   private nextGadgetId = 0;
   private acc = 0;
   private toEmit = 0;
+  /** Bubbles out since the last blow began. */
+  private emitted = 0;
   private emitTimer = 0;
   private emitInterval = 0;
   private emitRadius = 0;
@@ -131,11 +133,19 @@ export class Game {
     if (plan.count <= 0) return false;
     this.producing = true;
     this.toEmit = plan.count;
+    this.emitted = 0;
     this.emitRadius = plan.radius;
     this.emitInterval = Math.min(PRODUCTION.perBubble, PRODUCTION.maxSeconds / plan.count);
     this.emitTimer = 0.2;
     for (const g of this.gadgets) g.charges = this.hoopCharges(g);
     return true;
+  }
+
+  /** Let go of the blower: the stream ends, though the shortest puff still gives one bubble. */
+  stopBlow(): void {
+    if (!this.producing) return;
+    this.toEmit = this.emitted > 0 ? 0 : Math.min(this.toEmit, 1);
+    if (this.toEmit === 0) this.producing = false;
   }
 
   /** A fresh bubble with nothing rolled. */
@@ -237,6 +247,7 @@ export class Game {
       while (this.toEmit > 0 && this.emitTimer <= 0) {
         this.emitOne();
         this.toEmit--;
+        this.emitted++;
         this.emitTimer += this.emitInterval;
       }
       if (this.toEmit === 0) this.producing = false;
@@ -966,7 +977,7 @@ export class Game {
       const l = clamp(Math.floor(d.unlocks[u.id] ?? 0), 0, u.max);
       if (l > 0) this.unlocks[u.id] = l;
     }
-    this.pressure = clamp(d.pressure, 0, 1);
+    this.pressure = PRESSURE.default; // there is no pressure control any more: old saves fall back to the middle
     this.heat = clamp(d.heat, 0, REWARD.heatFull);
     this.frenzyArmed = d.frenzyArmed;
     this.stats = { ...d.stats };

@@ -146,8 +146,9 @@ html, body {
 #machine-info { display: flex; flex-direction: column; min-width: 130px; }
 #tier-name { font-family: "Bangers", sans-serif; font-size: 22px; letter-spacing: 0.04em; }
 #capacity { font-size: 13px; color: var(--muted); }
-#pressure-box { display: flex; flex-direction: column; flex: 1 1 180px; max-width: 320px; gap: 1px; }
-#pressure-box b { color: var(--text); }
+#estimate { flex: 1 1 auto; text-align: right; white-space: nowrap; }
+#blow { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#blow.full { opacity: 0.55; }
 input[type="range"] { width: 100%; accent-color: var(--pink); height: 26px; }
 
 .btn {

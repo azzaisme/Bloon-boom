@@ -88,11 +88,7 @@ function endTutorial(): void {
 }
 
 const ui = new Ui(game, settings, {
-  onBlow: blow,
-  onPressure(p) {
-    game.setPressure(p);
-    dirty = true;
-  },
+  onHold: hold,
   onBought(kind) {
     void audio.unlock();
     audio.chime(kind === "tier" ? 7 : 2);
@@ -139,6 +135,18 @@ function start(): void {
   // a new player learns in the sandbox first; it can be ended at once
   if (!tutorialDone && !new URLSearchParams(location.search).has("notutorial")) startTutorial();
 }
+
+/** True while the blow button or the B key is held: bubbles stream out until it is let go or the machine is full. */
+let holding = false;
+
+function hold(down: boolean): void {
+  if (down === holding) return;
+  holding = down;
+  if (down) blow();
+  else game.stopBlow();
+}
+
+window.addEventListener("keyup", (e) => { if (e.key === "b" || e.key === "B") hold(false); });
 
 function blow(): void {
   void audio.unlock();
@@ -277,7 +285,7 @@ window.addEventListener("keydown", (e) => {
   } else if (e.key === "Enter" || e.key === " ") {
     if (view.hover) pop(view.hover);
     e.preventDefault();
-  } else if (e.key === "b" || e.key === "B") blow();
+  } else if (e.key === "b" || e.key === "B") { if (!e.repeat) hold(true); }
   else if (e.key === "c" || e.key === "C") game.collectAll();
   else if (e.key === "s" || e.key === "S") ui.toggleShop();
   else if (e.key === "m" || e.key === "M") {
@@ -307,6 +315,7 @@ function frame(now: number): void {
   const dt = Math.min(0.1, (now - lastFrame) / 1000);
   lastFrame = now;
   if (!paused) {
+    if (holding && !game.producing) blow();
     game.step(dt);
     const fx = game.fx.splice(0);
     view.consume(fx);

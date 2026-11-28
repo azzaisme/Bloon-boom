@@ -18,7 +18,7 @@ Add `?debug` to the address for a frame-rate readout.
 
 ## How to play
 
-- **Blow.** Press **Blow bubbles** for a new batch, up to the machine's capacity. Nothing refills by itself.
+- **Blow.** Hold **Hold to blow** (or B) and bubbles stream out until you let go or the machine is full. Nothing refills by itself.
 - **The breeze and the wall.** Every bubble drifts right and pops at the spike wall. Its points grow with its age (ripe bubbles glow), and the breeze pushes an old bubble harder, so every path ends.
 - **Coins.** A popped bubble drops a coin worth its points; it falls to the floor of the arena. Sweep the pointer or a finger along the floor to collect (or press C). Only collected coins can be spent; coins left lying are kept in the save. A crowded floor merges coins, never loses them.
 - **Pins.** Click or tap a bubble to pop it yourself; that costs a pin, and pins grow back. On touch, hold to see how far the wave reaches and lift to pop; slide off to cancel.
@@ -28,7 +28,6 @@ Add `?debug` to the address for a frame-rate readout.
 - **Hoops.** Twelve of them, upright across the breeze. A bubble that flies through is changed while the hoop has charges; charges refill each time you blow. Tap the paint hoop to change its colour.
 - **Power bubbles** have the shape of their power: gem (x15), star (x4), bomb (bigger wave), bolt (jumps to three), heart (ripens what is in reach), twin (pops into two), alarm clock (ripens three times as fast), horseshoe magnet (drags its colour along), ghost (passes the wall once), and the striped rainbow (pops every colour).
 - **Spikes.** The spike wall is upgraded like the machine: wooden stakes, iron spikes, saw teeth, golden spikes, diamond spikes. Each set pays more for every bubble the wall pops (x1, x1.5, x2.5, x4, x6) and needs the machine one step below it.
-- **Pressure.** Low pressure blows fewer, larger bubbles; high pressure more, smaller ones.
 - **Shop.** Five machines, four sets of spikes and 49 other things: 5 colours, 10 bubble types, 11 gadgets, 12 hoops and 11 boosts. 58 unlockables in all; the count is in the top bar.
 - **Tutorial.** A new player starts in a practice round of nine steps, in a sandbox that is never saved. Any step can be skipped, and Settings has **Play tutorial** to run it again.
 - **Landscape.** The game is always played in landscape. On a screen held upright the whole page is turned on its side, so turn the phone; short screens get tighter top and bottom bars.

@@ -26,7 +26,7 @@ export interface TutorStep {
 
 export const TUTOR_STEPS: TutorStep[] = [
   {
-    text: "Press Blow bubbles. The llama blows a batch in from the left.",
+    text: "Hold the Blow button. The llama blows bubbles in from the left for as long as you hold it.",
     nudge: "blow",
     done: (g) => g.bubbles.length > 0,
   },

@@ -329,6 +329,21 @@ describe("bubble powers", () => {
 });
 
 describe("the machine", () => {
+  it("stops blowing when let go, but a short puff still gives one bubble", () => {
+    const g = empty();
+    g.blow();
+    g.stopBlow(); // let go before anything came out
+    for (let i = 0; i < 120; i++) g.tick(1 / 60);
+    expect(g.bubbles.length).toBe(1);
+    expect(g.producing).toBe(false);
+    g.blow();
+    for (let i = 0; i < 16 && g.bubbles.length < 2; i++) g.tick(1 / 60);
+    g.stopBlow(); // let go mid-stream
+    const n = g.bubbles.length;
+    for (let i = 0; i < 120; i++) g.tick(1 / 60);
+    expect(g.bubbles.length).toBe(n);
+  });
+
   it("never blows past capacity, and pressure trades size for number", () => {
     const g = empty();
     g.tier = 2;

@@ -6,8 +6,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 export const fmt = (n: number) => Math.round(n).toLocaleString("en-GB");
 
 export interface UiHooks {
-  onBlow(): void;
-  onPressure(p: number): void;
+  /** The blow button is held down, or let go. */
+  onHold(down: boolean): void;
   onBought(kind: "tier" | "unlock"): void;
   /** A gadget was put away or brought out. */
   onStow(): void;
@@ -39,9 +39,12 @@ export class Ui {
   private noPin = 0;
 
   constructor(public game: Game, private settings: Settings, private hooks: UiHooks) {
-    $("blow").addEventListener("click", () => hooks.onBlow());
-    const pressure = $<HTMLInputElement>("pressure");
-    pressure.addEventListener("input", () => hooks.onPressure(Number(pressure.value) / 100));
+    const blow = $("blow");
+    blow.addEventListener("pointerdown", (e) => { e.preventDefault(); hooks.onHold(true); });
+    blow.addEventListener("contextmenu", (e) => e.preventDefault()); // a long press must not open a menu
+    blow.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) hooks.onHold(true); });
+    blow.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") hooks.onHold(false); });
+    for (const up of ["pointerup", "pointercancel", "blur"]) window.addEventListener(up, () => hooks.onHold(false));
     $("open-shop").addEventListener("click", () => this.toggleShop());
     $("close-shop").addEventListener("click", () => this.toggleShop(false));
     document.querySelectorAll<HTMLButtonElement>(".tab").forEach((t) =>
@@ -177,13 +180,12 @@ export class Ui {
       $("heat-label").textContent = g.frenzyArmed ? "Frenzy ready: next pop ×2" : g.combo.frenzy && g.combo.chain > 0 ? "Frenzy!" : "Heat";
       $("tier-name").textContent = t ? "Tutorial" : TIERS[g.tier].name;
       $("capacity").textContent = `${live} / ${cap} bubbles · ${g.placed()} / ${g.slots()} gadgets out`;
-      $<HTMLInputElement>("pressure").value = String(Math.round(g.pressure * 100));
-      $("pressure-value").textContent = `${Math.round(g.pressure * 100)}%`;
-      const size = plan.radius > 40 ? "large" : plan.radius > 26 ? "medium" : plan.radius > 17 ? "small" : "tiny";
-      $("estimate").textContent = plan.room === 0 ? "the machine is full" : `about ${plan.count} ${size} bubble${plan.count === 1 ? "" : "s"}`;
+      const full = plan.room === 0;
+      $("estimate").textContent = full ? "the machine is full" : `room for ${plan.room} more`;
       const blow = $<HTMLButtonElement>("blow");
-      blow.disabled = g.producing || plan.count === 0;
-      blow.classList.toggle("nudge", t?.nudge === "blow" && !blow.disabled);
+      // never disabled: a disabled button would swallow the press that starts the next hold
+      blow.classList.toggle("full", full && !g.producing);
+      blow.classList.toggle("nudge", t?.nudge === "blow" && !full && !g.producing);
       $("open-shop").classList.toggle("nudge", t?.nudge === "shop" && !this.shopOpen());
 
       const tutor = $("tutor");
