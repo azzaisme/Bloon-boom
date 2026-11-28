@@ -104,6 +104,16 @@ export class View {
     this.scale = Math.min(this.canvas.width / layout.w, this.canvas.height / WORLD_H);
   }
 
+  /** From world units to a place on the page, in CSS pixels. */
+  toPage(x: number, y: number): { x: number; y: number } {
+    const rect = this.canvas.getBoundingClientRect();
+    const k = this.canvas.width / Math.max(1, this.boxW) / this.scale;
+    const offX = (this.canvas.width / this.scale - this.layout.w) / 2;
+    const px = (x + offX) / k;
+    const py = y / k;
+    return this.rotated ? { x: rect.right - py, y: rect.top + px } : { x: rect.left + px, y: rect.top + py };
+  }
+
   /** From a pointer position in CSS pixels to world units. */
   toWorld(clientX: number, clientY: number): { x: number; y: number } {
     const rect = this.canvas.getBoundingClientRect();
@@ -142,7 +152,18 @@ export class View {
           }
           break;
         case "coin":
-          if (this.scores.length < 80) this.scores.push({ x: f.x, y: f.y - 10, text: `+${fmt(f.value)}`, age: 0, big: true });
+          // with motion on, the number flies to the points instead (the page does that)
+          if (this.reducedMotion && this.scores.length < 80) this.scores.push({ x: f.x, y: f.y - 10, text: `+${fmt(f.value)}`, age: 0, big: true });
+          break;
+        case "jackpot":
+          for (let i = 0; i < (f.born ? 8 : 26); i++) {
+            this.sparks.push({ x: f.x + (Math.random() - 0.5) * (f.born ? 60 : 220), y: f.y + (Math.random() - 0.5) * (f.born ? 60 : 220), age: -i * 0.02, colour: "#ffe45c" });
+          }
+          if (!f.born) this.shake = Math.max(this.shake, 16);
+          break;
+        case "bonus":
+          this.scores.push({ x: f.x, y: f.y, text: `+${fmt(f.points)}`, age: -0.3, big: true });
+          if (f.chain >= 35) this.shake = Math.max(this.shake, 8);
           break;
         case "spawn":
           this.machine.kick[f.nozzle] = 1;
@@ -284,6 +305,28 @@ export class View {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
+    // the rare giant: a turning crown of gold rays
+    for (const b of game.bubbles) {
+      if (!b.jackpot || b.life === "popped") continue;
+      const turn = wob ? this.time * 1.4 : 0;
+      ctx.fillStyle = "#ffe45c";
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const a0 = turn + (i * Math.PI) / 6;
+        ctx.moveTo(b.x + Math.cos(a0 - 0.09) * b.r * 1.02, b.y + Math.sin(a0 - 0.09) * b.r * 1.02);
+        ctx.lineTo(b.x + Math.cos(a0) * b.r * (1.5 + (wob ? Math.sin(this.time * 6 + i) * 0.12 : 0)), b.y + Math.sin(a0) * b.r * 1.5);
+        ctx.lineTo(b.x + Math.cos(a0 + 0.09) * b.r * 1.02, b.y + Math.sin(a0 + 0.09) * b.r * 1.02);
+      }
+      ctx.fill();
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = "#ffe45c";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r * 1.06, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
     for (const b of game.bubbles) {
       if (b.life === "popped") continue;
       const pending = b.life === "pending";
@@ -348,10 +391,10 @@ export class View {
       v.step = step;
       v.rank = rank;
       const hot = v.pulse > 0.05;
-      const img = this.label(fmt(game.worth(b)), hot ? "#fff27a" : "#fffdf2");
+      const img = this.label(fmt(game.worth(b)), hot || b.jackpot ? "#fff27a" : "#fffdf2");
       // sized to its bubble, and it jumps when the value steps up
       const bounce = this.reducedMotion ? 0 : Math.sin(Math.min(1, v.pulse) * Math.PI) * 0.55 * Math.min(1.6, v.pulse + 0.4);
-      const h = Math.min(b.r * 1.05, 30) * (1 + bounce);
+      const h = Math.min(b.r * 1.05, b.jackpot ? 46 : 30) * (1 + bounce);
       const w = Math.min((img.width / img.height) * h, b.r * 2.3 * (1 + bounce));
       const hh = (w * img.height) / img.width;
       ctx.drawImage(img, b.x - w / 2, b.y + b.r * 0.42 - hh / 2, w, hh);

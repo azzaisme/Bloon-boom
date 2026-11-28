@@ -31,6 +31,8 @@ export interface Bubble {
   bounceWait: number;
   /** A ghost that has already been through the wall. */
   wrapped: boolean;
+  /** The rare giant: pays many times over. */
+  jackpot: boolean;
 }
 
 export interface Gadget {
@@ -64,6 +66,8 @@ export interface Coin {
   /** Lying on the floor. */
   rest: boolean;
   phase: number;
+  /** Seconds it has lain there. */
+  lain?: number;
 }
 
 export interface Nozzle {
@@ -99,6 +103,8 @@ export interface CascadeResult {
   points: number;
   multiplier: number;
   frenzy: boolean;
+  /** What the chain paid on top for its length. */
+  bonus: number;
 }
 
 /** What the simulation tells the renderer and the audio about. */
@@ -111,7 +117,9 @@ export type Fx =
   | { kind: "spawn"; nozzle: number; x: number; y: number; r: number }
   | { kind: "milestone"; chain: number }
   | { kind: "frenzyReady" }
-  | { kind: "cascadeEnd"; result: CascadeResult };
+  | { kind: "cascadeEnd"; result: CascadeResult }
+  | { kind: "jackpot"; x: number; y: number; points: number; born: boolean }
+  | { kind: "bonus"; x: number; y: number; points: number; chain: number };
 
 export interface Stats {
   lifetimePops: number;
@@ -119,6 +127,10 @@ export interface Stats {
   bestChain: number;
   /** The most one bubble has paid. */
   bestBubble: number;
+  /** Points earned since the last start over: what soap stars are counted from. */
+  runPoints: number;
+  /** Times started over. */
+  rebirths: number;
 }
 
 export interface SaveData {
@@ -134,6 +146,8 @@ export interface SaveData {
   heat: number;
   frenzyArmed: boolean;
   stats: Stats;
+  /** Soap stars kept through every start over. */
+  stars: number;
   settings: Settings;
   tutorialDone: boolean;
 }

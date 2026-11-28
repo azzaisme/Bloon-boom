@@ -268,6 +268,7 @@ export const UNLOCKS: Unlock[] = [
   boost("breeze", "Gentle breeze", 800, 2, 3, (l) => `The breeze is ${pct(FLOW.breezePerLevel * (l + 1))} slower, so bubbles live longer`),
   boost("patience", "Patience", 5000, 3, 5, (l) => `A bubble can ripen to ×${FLOW.ripeCap + FLOW.ripeCapPerLevel * (l + 1)}`),
   boost("lucky", "Lucky soap", 4000, 3, 5, (l) => `Special bubbles are ${pct(FLOW.luckyPerLevel * (l + 1))} more common`),
+  boost("vacuum", "Coin magnet", 300, 1, 3, (l) => `Coins lying on the floor fly to you after ${COIN.vacuumWait[l + 1]} s`),
 ];
 
 export const UNLOCK_TOTAL = UNLOCKS.length + TIERS.length - 1 + SPIKES.length - 1;
@@ -295,6 +296,29 @@ export const COIN = {
   reach: 58,
   /** Past this many on the floor, a landing coin joins its neighbour. */
   max: 90,
+  /** Seconds a coin lies before the coin magnet takes it, by level. */
+  vacuumWait: [0, 6, 3, 1],
+};
+
+/** The rare giant bubble. */
+export const JACKPOT = {
+  /** One bubble in this many, once a machine is owned. */
+  oneIn: 220,
+  pays: 50,
+  radius: 1.7,
+};
+
+/** What a long chain pays on top when it ends: this share of what it earned, per pop, up to the cap. */
+export const CHAIN_BONUS = { from: 10, perPop: 0.01, cap: 1 };
+
+/** Starting over for soap stars. */
+export const STARS = {
+  /** Machine tier from which starting over is offered. */
+  tier: 2,
+  /** Stars for a run are the cube root of its points over this. */
+  per: 40000,
+  /** What each star adds to every bubble's pay. */
+  bonus: 0.1,
 };
 
 export const PHYSICS = {

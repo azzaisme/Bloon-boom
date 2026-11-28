@@ -11,10 +11,10 @@
   <body>
     <div id="app">
       <header id="hud">
-        <div class="stat" id="points-stat" title="Points to spend. The small number is what still lies on the floor."><span class="label">Points <span id="floor"></span></span><span id="wallet" class="value">0</span></div>
+        <div class="stat" id="points-stat" title="Points to spend. The small number is what still lies on the floor."><span class="label">Points <span id="floor"></span></span><span id="wallet" class="value">0</span><i id="goal"><i id="goal-fill"></i></i></div>
         <div class="stat" title="Bubbles popped in all"><span class="label">Popped</span><span id="pops" class="value">0</span></div>
         <div class="stat" title="Longest chain"><span class="label">Best chain</span><span id="best" class="value">0</span></div>
-        <div class="stat" title="Things unlocked"><span class="label">Unlocked</span><span id="collected" class="value">0 / 56</span></div>
+        <div class="stat" title="Things unlocked"><span class="label">Unlocked</span><span id="collected" class="value">0 / 57</span></div>
         <div id="heat" title="Heat: fill it for a frenzy on your next pop">
           <div id="heat-fill"></div><span id="heat-label">Heat</span>
         </div>
@@ -25,6 +25,7 @@
         <canvas id="game" tabindex="0" aria-label="Bubble arena. Hold B to blow bubbles, C collects the coins on the floor, S opens the shop."></canvas>
         <div id="hint" role="status" aria-live="polite"></div>
         <div id="result" aria-live="polite"></div>
+        <div id="banner" aria-hidden="true"></div>
         <section id="tutor" hidden aria-live="polite" aria-label="Tutorial">
           <b id="tutor-step"></b>
           <p id="tutor-text"></p>
@@ -41,7 +42,7 @@
           <span id="tier-name">Bubble Wand</span>
           <span id="capacity">6 / 6</span>
         </div>
-        <span id="estimate" class="label">room for 6 more</span>
+        <span id="estimate" class="label"></span>
         <button id="blow" class="btn big">Hold to blow</button>
         <button id="open-shop" class="btn">Shop</button>
       </footer>

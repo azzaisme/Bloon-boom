@@ -1,4 +1,4 @@
-import { SPIKES, TIERS, UNLOCKS, UNLOCK_TOTAL, type UnlockGroup } from "../config/balance";
+import { SPIKES, STARS, TIERS, UNLOCKS, UNLOCK_TOTAL, type UnlockGroup } from "../config/balance";
 import type { Game } from "../game/game";
 import type { CascadeResult, Settings } from "../game/types";
 
@@ -11,6 +11,8 @@ export interface UiHooks {
   onBought(kind: "tier" | "unlock"): void;
   /** A gadget was put away or brought out. */
   onStow(): void;
+  /** Started over, for this many soap stars. */
+  onRebirth(stars: number): void;
   onSettings(s: Settings): void;
   onReset(): void;
   /** The simulation stops while settings are open. */
@@ -183,16 +185,64 @@ export class Ui {
       if (g.buySpikes()) this.hooks.onBought("unlock");
     } else if (act === "buy") {
       if (g.buy(id)) this.hooks.onBought("unlock");
+    } else if (act === "rebirth") {
+      // asked twice: it takes everything but the stars
+      if (performance.now() > this.rebirthArmed) this.rebirthArmed = performance.now() + 4000;
+      else {
+        this.rebirthArmed = 0;
+        const gain = g.starsWaiting();
+        if (g.rebirth()) this.hooks.onRebirth(gain);
+      }
     } else if (act === "stow") {
       const gadget = g.gadgets.find((o) => o.unlock === id);
       if (gadget && g.toggleStow(gadget.id)) this.hooks.onStow();
     }
   }
 
+  /** A big word across the arena, for the rare moments. */
+  banner(text: string, small = ""): void {
+    const el = $("banner");
+    el.textContent = text;
+    if (small) el.appendChild(Object.assign(document.createElement("small"), { textContent: small }));
+    el.classList.remove("show");
+    void el.offsetWidth; // start the animation again
+    el.classList.add("show");
+  }
+
+  private flying = 0;
+  /** Coins picked up fly, as a number, from where they lay to the points. */
+  fly(x: number, y: number, value: number): void {
+    if (this.flying >= 10 || this.settings.reducedMotion) return;
+    const to = $("wallet").getBoundingClientRect();
+    const el = document.createElement("span");
+    el.className = "fly";
+    el.textContent = `+${fmt(value)}`;
+    document.body.appendChild(el);
+    this.flying++;
+    const mid = { x: (x + to.left) / 2 + (Math.random() - 0.5) * 80, y: Math.min(y, to.top) - 40 - Math.random() * 60 };
+    const anim = el.animate([
+      { transform: `translate(${x}px, ${y}px) scale(1.3)`, opacity: 1 },
+      { transform: `translate(${mid.x}px, ${mid.y}px) scale(1.1)`, opacity: 1, offset: 0.55 },
+      { transform: `translate(${to.left + 10}px, ${to.top}px) scale(0.6)`, opacity: 0.4 },
+    ], { duration: 520 + Math.random() * 160, easing: "ease-in" });
+    anim.onfinish = () => {
+      el.remove();
+      this.flying--;
+      const stat = $("points-stat");
+      stat.classList.remove("bump");
+      void stat.offsetWidth;
+      stat.classList.add("bump");
+    };
+  }
+
+  /** The points shown: they roll up to what is owned instead of jumping. */
+  private shown = -1;
+  private rebirthArmed = 0;
+
   showResult(r: CascadeResult): void {
     if (r.chain < 3) return;
     const el = $("result");
-    el.textContent = `${r.frenzy ? "Frenzy! " : ""}Chain ${r.chain}  ·  +${fmt(r.points)}${r.multiplier > 1 ? `  ·  ×${r.multiplier}` : ""}`;
+    el.textContent = `${r.frenzy ? "Frenzy! " : ""}Chain ${r.chain}  ·  +${fmt(r.points + r.bonus)}${r.multiplier > 1 ? `  ·  ×${r.multiplier}` : ""}`;
     el.classList.add("show");
     clearTimeout(this.resultTimer);
     this.resultTimer = window.setTimeout(() => el.classList.remove("show"), 2200);
@@ -211,19 +261,37 @@ export class Ui {
     const key = [g.wallet, g.stats.lifetimePops, g.stats.bestChain, Math.round(g.heat), g.frenzyArmed, g.producing, g.tier,
       cap, live, plan.count, Math.round(plan.radius), Math.round(g.pressure * 100), g.collected(),
       t?.step, this.shopOpen(), loose].join("|");
+    // the points roll: a fifth of the way there each frame, never short of a whole point
+    if (this.shown !== g.wallet) {
+      const d = g.wallet - this.shown;
+      this.shown = this.shown < 0 || d < 0 || this.settings.reducedMotion ? g.wallet : this.shown + Math.max(1, Math.ceil(d * 0.2));
+      $("wallet").textContent = fmt(this.shown);
+    }
     if (key !== this.last) {
       this.last = key;
-      $("wallet").textContent = fmt(g.wallet);
       $("pops").textContent = fmt(g.stats.lifetimePops);
       $("best").textContent = fmt(g.stats.bestChain);
       $("collected").textContent = `${g.collected()} / ${UNLOCK_TOTAL}`;
       $("heat-fill").style.width = `${g.heat}%`;
       $("heat").classList.toggle("ready", g.frenzyArmed);
       $("heat-label").textContent = g.frenzyArmed ? "Frenzy ready: next chain ×2" : g.combo.frenzy && g.combo.chain > 0 ? "Frenzy!" : "Heat";
-      $("tier-name").textContent = t ? "Tutorial" : TIERS[g.tier].name;
+      $("tier-name").textContent = t ? "Tutorial" : TIERS[g.tier].name + (g.stars ? `  ★ ${g.stars}` : "");
       $("capacity").textContent = `${live} / ${cap} bubbles${g.perSecond() ? ` · ${g.perSecond()} a second` : ""} · ${g.placed()} / ${g.slots()} gadgets out`;
       const full = plan.room === 0;
-      $("estimate").textContent = full ? "the machine is full" : `room for ${plan.room} more`;
+      // what there is to buy: a count on the shop button and its tabs, and how near the cheapest thing is
+      const offers = t ? [] : g.offers();
+      const can = offers.filter((o) => o.cost <= g.wallet);
+      const badge = (el: HTMLElement, n: number) => (n ? el.setAttribute("data-badge", String(n)) : el.removeAttribute("data-badge"));
+      badge($("open-shop"), can.length);
+      document.querySelectorAll<HTMLElement>(".tab").forEach((el) => badge(el, can.filter((o) => o.tab === el.dataset.tab).length));
+      const goal = offers.reduce<(typeof offers)[number] | null>((a, o) => (!a || o.cost < a.cost ? o : a), null);
+      const near = goal ? Math.min(1, g.wallet / goal.cost) : 0;
+      $("goal-fill").style.width = `${near * 100}%`;
+      $("goal").classList.toggle("ready", near >= 1);
+      const est = $("estimate");
+      if (!goal) est.textContent = t ? "" : "everything is bought";
+      else if (near >= 1) est.innerHTML = `<b>You can buy: ${goal.name}</b>`;
+      else est.textContent = `Next: ${goal.name} · ${fmt(goal.cost)}`;
       const blow = $<HTMLButtonElement>("blow");
       // never disabled: a disabled button would swallow the press that starts the next hold
       blow.classList.toggle("full", full && !g.producing);
@@ -249,7 +317,7 @@ export class Ui {
 
   private renderShop(): void {
     const g = this.game;
-    const key = [this.tab, g.wallet, g.tier, g.spikes, g.placed(), ...UNLOCKS.map((u) => g.level(u.id)), ...g.gadgets.map((o) => (o.stowed ? 1 : 0))].join("|");
+    const key = [this.tab, g.wallet, g.tier, g.spikes, g.stars, g.starsWaiting(), performance.now() < this.rebirthArmed, g.placed(), ...UNLOCKS.map((u) => g.level(u.id)), ...g.gadgets.map((o) => (o.stowed ? 1 : 0))].join("|");
     if (key === this.shopKey) return;
     this.shopKey = key;
     document.querySelectorAll<HTMLButtonElement>(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === this.tab)));
@@ -273,6 +341,16 @@ export class Ui {
         out.push(item(spike.name, `spikes ${g.spikes + 2} of ${SPIKES.length}`,
           `The spike wall pays ×${spike.pay} for every bubble it pops (now ×${have.pay}, ${have.name.toLowerCase()}).${cost === null ? ` Needs the ${TIERS[spike.tier].name}.` : ""}`,
           cost === null ? `<button class="btn small" disabled>Locked</button>` : buyButton(cost, "spikes", ""), cost === null ? "locked-item" : ""));
+      }
+      if (g.tier >= STARS.tier || g.stars > 0) {
+        const gain = g.starsWaiting();
+        const armed = performance.now() < this.rebirthArmed;
+        const after = 1 + STARS.bonus * (g.stars + gain);
+        out.push(item("Soap stars", g.stars ? `★ ${g.stars} · every bubble pays ×${g.starBonus().toFixed(1)}` : "start over, stronger",
+          gain > 0
+            ? `Start over now for ${gain} soap star${gain === 1 ? "" : "s"}: every bubble then pays ×${after.toFixed(1)}, for good. Points, machines and everything unlocked start again. The more you earn first, the more stars.`
+            : g.tier < STARS.tier ? `Reach the ${TIERS[STARS.tier].name} to earn more stars.` : "Earn more points this run to earn a star.",
+          `<button class="btn small ${gain > 0 ? "can" : ""}" data-act="rebirth" ${gain > 0 ? "" : "disabled"}>${armed ? "Sure?" : gain > 0 ? `+${gain} ★` : "0 ★"}</button>`, "stars"));
       }
       out.push(`<p class="note">Unlocked ${g.collected()} of ${UNLOCK_TOTAL}. Best single bubble: ${fmt(g.stats.bestBubble)} points.</p>`);
     } else {

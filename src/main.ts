@@ -100,6 +100,14 @@ const ui = new Ui(game, settings, {
     save();
   },
   onStow: save,
+  onRebirth(stars) {
+    void audio.unlock();
+    for (let i = 0; i < 5; i++) window.setTimeout(() => audio.chime(3 + i * 2), i * 90);
+    relayout(true);
+    view.cheer = 1;
+    ui.banner(`+${stars} soap star${stars === 1 ? "" : "s"}`, "everything pays more now");
+    save();
+  },
   onSettings() {
     applySettings();
     save();
@@ -258,6 +266,8 @@ let frames = 0;
 let worst = 0;
 let fpsAt = lastFrame;
 let coinAt = 0;
+/** Seconds of slow motion left: the big moments get a beat to be seen. */
+let slow = 0;
 
 function frame(now: number): void {
   const dt = Math.min(0.1, (now - lastFrame) / 1000);
@@ -270,8 +280,10 @@ function frame(now: number): void {
   }
   if (!paused) {
     if (holding && !game.producing) blow();
-    game.step(dt);
+    slow = Math.max(0, slow - dt);
+    game.step(slow > 0 && !view.reducedMotion ? dt * 0.3 : dt);
     const fx = game.fx.splice(0);
+    let got = 0, gotX = 0, gotY = 0;
     view.consume(fx);
     const a = game.arena;
     let pops = 0;
@@ -285,6 +297,9 @@ function frame(now: number): void {
         dirty = true;
       } else if (f.kind === "coin") {
         dirty = true;
+        got += f.value;
+        gotX += f.x * f.value;
+        gotY += f.y * f.value;
         if (now - coinAt > 70) {
           coinAt = now;
           audio.chime(5 + Math.min(7, Math.log10(f.value + 1) * 2));
@@ -292,8 +307,26 @@ function frame(now: number): void {
       } else if (f.kind === "milestone") {
         audio.chime(MILESTONES.indexOf(f.chain) * 2);
         vibrate([12, 30, 12]);
+        if (f.chain >= 20) slow = 0.3;
       } else if (f.kind === "frenzyReady") audio.chime(9);
       else if (f.kind === "cascadeEnd") ui.showResult(f.result);
+      else if (f.kind === "jackpot") {
+        if (f.born) audio.chime(11);
+        else {
+          slow = 0.45;
+          for (let i = 0; i < 4; i++) window.setTimeout(() => audio.chime(6 + i * 2), i * 70);
+          vibrate([20, 40, 20, 40, 40]);
+          ui.banner("Jackpot!", `+${f.points.toLocaleString("en")}`);
+        }
+      } else if (f.kind === "bonus") {
+        audio.chime(10);
+        if (f.chain >= 35) ui.banner(`Chain of ${f.chain}`, `bonus +${f.points.toLocaleString("en")}`);
+      }
+    }
+    if (got > 0) {
+      // what was just picked up flies to the points as one number
+      const p = view.toPage(gotX / got, gotY / got);
+      ui.fly(p.x, p.y, got);
     }
     if (tutorial) {
       tutorial.observe(fx);

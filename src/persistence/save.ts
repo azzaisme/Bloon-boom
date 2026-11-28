@@ -62,7 +62,10 @@ export function parseSave(raw: string | null): SaveData | null {
       lifetimePoints: Math.floor(num(st.lifetimePoints, 0)),
       bestChain: Math.floor(num(st.bestChain, 0)),
       bestBubble: Math.floor(num(st.bestBubble, 0)),
+      runPoints: Math.floor(num(st.runPoints, num(st.lifetimePoints, 0))),
+      rebirths: Math.floor(num(st.rebirths, 0)),
     },
+    stars: Math.floor(num(d.stars, 0)),
     settings: {
       volume: num(se.volume, DEFAULT_SETTINGS.volume, 0, 1),
       muted: se.muted === true,

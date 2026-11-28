@@ -1,5 +1,5 @@
 import {
-  BUBBLE, COIN, COLOURS, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, REWARD, SPIKES, TANK_PER_LEVEL, TIERS,
+  BUBBLE, COIN, COLOURS, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, JACKPOT, CHAIN_BONUS, STARS, REWARD, SPIKES, TANK_PER_LEVEL, TIERS,
   UNLOCKS, WAVE, colourValue, type HoopType, type Special, type Unlock,
 } from "../config/balance";
 import { Rng } from "./rng";
@@ -34,7 +34,9 @@ export class Game {
   pressure = PRESSURE.default;
   heat = 0;
   frenzyArmed = false;
-  stats: Stats = { lifetimePops: 0, lifetimePoints: 0, bestChain: 0, bestBubble: 0 };
+  stats: Stats = { lifetimePops: 0, lifetimePoints: 0, bestChain: 0, bestBubble: 0, runPoints: 0, rebirths: 0 };
+  /** Soap stars: kept through every start over, each adds to every bubble's pay. */
+  stars = 0;
   arena: Arena = { x: 0, y: 0, w: 1300, h: 640 };
   nozzles: Nozzle[] = [{ x: 0, y: 320, dx: 0.8, dy: -0.6 }];
   time = 0;
@@ -158,7 +160,7 @@ export class Game {
   make(r: number, colour: number, special: Special = "normal"): Bubble {
     return {
       id: this.nextId++, x: 0, y: 0, vx: 0, vy: 0, r, colour, special, life: "live", phase: this.rng.range(0, Math.PI * 2),
-      emerge: 1, age: 0, hoopMask: 0, prevX: 0, portals: 0, spin: 0, bounceWait: 0, wrapped: false,
+      emerge: 1, age: 0, hoopMask: 0, prevX: 0, portals: 0, spin: 0, bounceWait: 0, wrapped: false, jackpot: false,
     };
   }
 
@@ -176,7 +178,13 @@ export class Game {
         break;
       }
     }
-    return this.make(r, colour, special);
+    const b = this.make(r, colour, special);
+    // once in a long while a machine blows a giant
+    if (this.tier > 0 && this.rng.next() < 1 / JACKPOT.oneIn) {
+      b.jackpot = true;
+      b.r *= JACKPOT.radius;
+    }
+    return b;
   }
 
   /** Put plain bubbles straight into the left of the arena, in groups of one colour. */
@@ -232,6 +240,7 @@ export class Game {
     b.prevX = b.x;
     this.bubbles.push(b);
     this.fx.push({ kind: "spawn", nozzle: idx, x: b.x, y: b.y, r: b.r });
+    if (b.jackpot) this.fx.push({ kind: "jackpot", x: b.x, y: b.y, points: 0, born: true });
   }
 
   // ------------------------------------------------------------ the loop
@@ -721,7 +730,7 @@ export class Game {
    *  a rainbow pays like the best colour owned. */
   rank(b: Bubble): number {
     const base = b.special === "gold" ? REWARD.gold : b.special === "bonus" ? REWARD.bonus : REWARD.normal;
-    return base * colourValue(b.colour === RAINBOW ? this.colours() - 1 : b.colour);
+    return base * colourValue(b.colour === RAINBOW ? this.colours() - 1 : b.colour) * (b.jackpot ? JACKPOT.pays : 1) * this.starBonus();
   }
 
   /** What the spikes would pay for this bubble right now, before any chain bonus: the number written on it. */
@@ -756,7 +765,9 @@ export class Game {
     c.multiplier = Math.max(c.multiplier, mult);
     this.drop(b.x, b.y, points);
     this.stats.lifetimePoints += points;
+    this.stats.runPoints += points;
     this.stats.lifetimePops++;
+    if (b.jackpot) this.fx.push({ kind: "jackpot", x: b.x, y: b.y, points, born: false });
     this.stats.bestBubble = Math.max(this.stats.bestBubble, points);
     this.stats.bestChain = Math.max(this.stats.bestChain, c.chain);
     if (!c.frenzy && !this.frenzyArmed) {
@@ -836,8 +847,22 @@ export class Game {
   private endCombo(): void {
     const c = this.combo;
     c.timer = 0;
-    const result: CascadeResult = { chain: c.chain, points: c.points, multiplier: c.multiplier, frenzy: c.frenzy };
+    // a long chain pays on top, in one big coin dropped where it ended
+    let bonus = 0;
+    if (c.chain >= CHAIN_BONUS.from) {
+      bonus = Math.round(c.points * Math.min(CHAIN_BONUS.cap, c.chain * CHAIN_BONUS.perPop));
+      if (bonus > 0) {
+        const a = this.arena;
+        const x = a.x + a.w * 0.62, y = a.y + a.h * 0.35;
+        this.drop(x, y, bonus);
+        this.stats.lifetimePoints += bonus;
+        this.stats.runPoints += bonus;
+        this.fx.push({ kind: "bonus", x, y, points: bonus, chain: c.chain });
+      }
+    }
+    const result: CascadeResult = { chain: c.chain, points: c.points, multiplier: c.multiplier, frenzy: c.frenzy, bonus };
     this.fx.push({ kind: "cascadeEnd", result });
+    c.chain = 0; // ended once: the next pop starts a new one
   }
 
   pendingEvents(): number {
@@ -898,6 +923,56 @@ export class Game {
     return true;
   }
 
+  /** Everything that can be bought, with what it costs: for the shop's badges and the next-goal bar. */
+  offers(): Array<{ tab: "machine" | "types" | "gadgets" | "hoops" | "boosts"; name: string; cost: number }> {
+    const out: ReturnType<Game["offers"]> = [];
+    const tier = this.nextTierCost();
+    if (tier !== null) out.push({ tab: "machine", name: TIERS[this.tier + 1].name, cost: tier });
+    const spike = this.nextSpikeCost();
+    if (spike !== null) out.push({ tab: "machine", name: SPIKES[this.spikes + 1].name, cost: spike });
+    for (const u of UNLOCKS) {
+      if (this.available(u) && this.level(u.id) < u.max) out.push({ tab: u.group, name: u.name, cost: this.cost(u) });
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------ soap stars
+
+  /** What every bubble's pay is multiplied by, for the stars owned. */
+  starBonus(): number {
+    return 1 + STARS.bonus * this.stars;
+  }
+
+  /** Stars this run has earned so far: more than are owned only once the run has outdone the last. */
+  starsWaiting(): number {
+    if (this.tier < STARS.tier) return 0;
+    return Math.max(0, Math.floor(Math.cbrt(this.stats.runPoints / STARS.per)));
+  }
+
+  /** Start over: points, machine, spikes and every unlock go; the stars earned stay for good. */
+  rebirth(): boolean {
+    const gain = this.starsWaiting();
+    if (gain <= 0) return false;
+    this.stars += gain;
+    this.stats.rebirths++;
+    this.stats.runPoints = 0;
+    this.wallet = 0;
+    this.tier = 0;
+    this.spikes = 0;
+    this.unlocks = {};
+    this.gadgets = [];
+    this.bubbles = [];
+    this.coins = [];
+    this.queue = [];
+    this.heat = 0;
+    this.frenzyArmed = false;
+    this.combo.timer = 0;
+    this.combo.chain = 0;
+    this.producing = false;
+    this.toEmit = 0;
+    return true;
+  }
+
   collected(): number {
     return this.tier + this.spikes + UNLOCKS.filter((u) => this.level(u.id) > 0).length;
   }
@@ -922,7 +997,16 @@ export class Game {
     const floor = this.floor();
     for (let i = this.coins.length - 1; i >= 0; i--) {
       const c = this.coins[i];
-      if (c.rest) continue;
+      if (c.rest) {
+        // the coin magnet takes a coin that has lain long enough
+        const wait = COIN.vacuumWait[this.level("vacuum")];
+        if (wait > 0 && (c.lain = (c.lain ?? 0) + h) >= wait) {
+          this.wallet += c.value;
+          this.fx.push({ kind: "coin", x: c.x, y: c.y, value: c.value });
+          this.coins.splice(i, 1);
+        }
+        continue;
+      }
       c.vy += COIN.gravity * h;
       c.x = clamp(c.x + c.vx * h, a.x + 14, a.x + a.w - 14);
       c.y += c.vy * h;
@@ -987,7 +1071,7 @@ export class Game {
     return {
       v: 2, wallet: this.wallet, loose: this.loose(), tier: this.tier, spikes: this.spikes, unlocks: { ...this.unlocks },
       gadgets: this.gadgets.map(({ unlock, fx, fy, fx2, fy2, angle, colour, stowed }) => ({ unlock, fx, fy, fx2, fy2, angle, colour, stowed })),
-      pressure: this.pressure, heat: this.heat, frenzyArmed: this.frenzyArmed, stats: { ...this.stats }, ...extra,
+      pressure: this.pressure, heat: this.heat, frenzyArmed: this.frenzyArmed, stats: { ...this.stats }, stars: this.stars, ...extra,
     };
   }
 
@@ -1012,6 +1096,7 @@ export class Game {
     this.heat = clamp(d.heat, 0, REWARD.heatFull);
     this.frenzyArmed = d.frenzyArmed;
     this.stats = { ...d.stats };
+    this.stars = d.stars ?? 0;
     this.gadgets = [];
     this.nextGadgetId = 0;
     for (const u of UNLOCKS) {

@@ -352,3 +352,38 @@ body.rotated #app {
   #hint.nudge, .btn.nudge, #heat.ready, .float i, .logo span, .logo .o, .menu-llama { animation: none; }
   .float i { top: auto; bottom: 8%; }
 }
+
+/* ---------- the rush: rolling points, the next goal, flying coins, badges ---------- */
+#points-stat { position: relative; }
+#points-stat.bump #wallet { animation: bump 0.22s ease-out; }
+@keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.22); color: #fff; } 100% { transform: scale(1); } }
+#wallet { display: inline-block; transform-origin: left center; }
+/* how close the cheapest thing in the shop is */
+#goal { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: #0d0d1f88; }
+#goal-fill { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--pink), var(--yellow)); transition: width 0.2s; }
+#goal.ready #goal-fill { background: var(--green); animation: glow 0.7s infinite alternate; }
+@keyframes glow { from { filter: brightness(1); } to { filter: brightness(1.5); } }
+#estimate b { color: var(--green); font-weight: normal; }
+.fly {
+  position: fixed; left: 0; top: 0; z-index: 9; pointer-events: none; font-family: "Bangers", sans-serif; font-size: 22px; letter-spacing: 0.04em;
+  color: var(--yellow); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; will-change: transform, opacity;
+}
+/* a number on the shop button and on each tab: how many things there you can buy now */
+[data-badge] { position: relative; overflow: visible; }
+[data-badge]::after {
+  content: attr(data-badge); position: absolute; top: -7px; right: -5px; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box;
+  border-radius: 999px; background: var(--green); color: var(--ink); border: 2px solid var(--ink);
+  font: 13px/16px "Bangers", sans-serif; letter-spacing: 0.02em; text-align: center; animation: badge 0.9s infinite alternate ease-in-out;
+}
+@keyframes badge { from { transform: scale(1); } to { transform: scale(1.14); } }
+.tab[data-badge]::after { top: -5px; right: -2px; min-width: 17px; height: 17px; font-size: 11px; line-height: 13px; padding: 0 4px; }
+.item.stars { border-color: var(--yellow); background: linear-gradient(#3a3f78, #323968); }
+#banner {
+  position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%) scale(0.4); opacity: 0; pointer-events: none; z-index: 4; white-space: nowrap;
+  font-family: "Bangers", sans-serif; font-size: clamp(34px, 9vmin, 76px); letter-spacing: 0.04em; color: var(--yellow);
+  -webkit-text-stroke: 10px var(--ink); paint-order: stroke fill; text-shadow: 0 6px 0 var(--ink);
+}
+#banner small { display: block; font-size: 0.5em; color: #fff; text-align: center; }
+#banner.show { animation: banner 1.5s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+@keyframes banner { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(-6deg); } 18% { opacity: 1; transform: translate(-50%, -50%) scale(1.1) rotate(2deg); } 30% { transform: translate(-50%, -50%) scale(1) rotate(-1deg); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -70%) scale(1); } }
+@media (prefers-reduced-motion: reduce) { [data-badge]::after, #goal.ready #goal-fill, #points-stat.bump #wallet { animation: none; } }

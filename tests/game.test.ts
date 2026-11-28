@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FLOW, GADGET, RAINBOW, SPIKES, TIERS, UNLOCKS, UNLOCK_TOTAL, WAVE, type Special } from "../src/config/balance";
+import { COIN, FLOW, GADGET, JACKPOT, STARS, RAINBOW, SPIKES, TIERS, UNLOCKS, UNLOCK_TOTAL, WAVE, type Special } from "../src/config/balance";
 import { Game } from "../src/game/game";
 import { ShuffleBag, Rng } from "../src/game/rng";
 import type { Bubble, Fx } from "../src/game/types";
@@ -106,9 +106,10 @@ describe("coins", () => {
     let paid = 0;
     for (let round = 0; round < 6; round++) {
       for (let i = 0; i < 40; i++) put(g, 1240, 40 + i * 14, i % 5, "normal", 6);
-      paid += pops(run(g, 4)).reduce((s, f) => s + f.points, 0);
+      // what the pops paid, and what long chains paid on top
+      for (const f of run(g, 4)) if (f.kind === "pop" || f.kind === "bonus") paid += f.points;
     }
-    run(g, 3);
+    for (const f of run(g, 3)) if (f.kind === "pop" || f.kind === "bonus") paid += f.points;
     expect(g.coins.length).toBeLessThanOrEqual(91);
     expect(g.loose()).toBe(paid);
     expect(g.collectAll()).toBe(paid);
@@ -457,7 +458,7 @@ describe("the spike wall", () => {
 
 describe("unlockables", () => {
   it("there are fifty-six, with nine shaped bubble types and the rainbow", () => {
-    expect(UNLOCK_TOTAL).toBe(56);
+    expect(UNLOCK_TOTAL).toBe(57);
     expect(new Set(UNLOCKS.map((u) => u.id)).size).toBe(UNLOCKS.length);
     expect(UNLOCKS.filter((u) => u.group === "types").length).toBe(15);
   });
@@ -683,5 +684,69 @@ describe("a machine blows by itself", () => {
     g.tier = 5;
     run(g, 5);
     expect(g.liveCount()).toBeLessThanOrEqual(g.capacity());
+  });
+});
+
+describe("the rush", () => {
+  it("a jackpot bubble pays fifty times over and says so", () => {
+    const g = empty();
+    const plain = put(g, 300, 200, 0);
+    const big = put(g, 600, 200, 0);
+    big.jackpot = true;
+    expect(g.worth(big)).toBe(g.worth(plain) * JACKPOT.pays);
+    g.popAt(600, 200);
+    const fx = run(g, 1);
+    expect(fx.some((f) => f.kind === "jackpot" && !f.born && f.points > 0)).toBe(true);
+  });
+
+  it("the coin magnet picks up coins that have lain long enough", () => {
+    const g = empty();
+    own(g, "vacuum");
+    g.wallet = 0;
+    put(g, 300, 600, 0);
+    g.popAt(300, 600);
+    run(g, 2);
+    expect(g.loose()).toBeGreaterThan(0);
+    expect(g.wallet).toBe(0);
+    run(g, COIN.vacuumWait[1] + 1);
+    expect(g.loose()).toBe(0);
+    expect(g.wallet).toBeGreaterThan(0);
+  });
+
+  it("a long chain pays a bonus once, in one coin", () => {
+    const g = empty();
+    for (let i = 0; i < 14; i++) put(g, 200 + i * 30, 300, 0);
+    g.popAt(200, 300);
+    const fx = run(g, 6);
+    const bonus = fx.filter((f) => f.kind === "bonus");
+    expect(bonus.length).toBe(1);
+    expect(fx.filter((f) => f.kind === "cascadeEnd").length).toBe(1);
+  });
+
+  it("starting over keeps only the stars, and the stars make every bubble pay more", () => {
+    const g = empty();
+    expect(g.rebirth()).toBe(false);
+    g.tier = STARS.tier;
+    g.wallet = 500;
+    g.unlocks["colour-1"] = 1;
+    g.stats.runPoints = STARS.per * 27; // the cube root is 3
+    expect(g.starsWaiting()).toBe(3);
+    const before = g.worth(put(g, 300, 200, 0));
+    expect(g.rebirth()).toBe(true);
+    expect([g.stars, g.tier, g.wallet, g.level("colour-1"), g.bubbles.length, g.stats.runPoints]).toEqual([3, 0, 0, 0, 0, 0]);
+    expect(g.worth(put(g, 300, 200, 0))).toBeCloseTo(before * (1 + 3 * STARS.bonus), 0);
+    const again = new Game(2);
+    again.setLayout({ x: 0, y: 0, w: 1300, h: 640 }, [{ x: 40, y: 600, dx: 0.5, dy: -0.87 }]);
+    again.load(parseSave(JSON.stringify(g.save({ settings: DEFAULT_SETTINGS, tutorialDone: true })))!);
+    expect(again.stars).toBe(3);
+  });
+
+  it("offers lists what can be bought, cheapest first findable", () => {
+    const g = empty();
+    const offers = g.offers();
+    expect(offers.some((o) => o.tab === "machine" && o.name === TIERS[1].name)).toBe(true);
+    expect(offers.every((o) => o.cost > 0)).toBe(true);
+    g.wallet = 1e12;
+    expect(g.offers().filter((o) => o.cost <= g.wallet).length).toBe(offers.length);
   });
 });
