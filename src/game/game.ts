@@ -17,7 +17,7 @@ const HOOP_SPECIAL: Partial<Record<HoopType, Special>> = {
  * The whole game without a screen.  Bubbles are blown in on the left and a
  * breeze carries them to the spike wall on the right, where they always pop.
  * The longer a bubble lives the more it pays, so the player routes them the
- * long way with gadgets, and pops chosen ones early with a few pins.
+ * long way with gadgets.
  * The renderer and the audio read `bubbles`, `gadgets` and drain `fx`.
  */
 export class Game {
@@ -34,7 +34,6 @@ export class Game {
   pressure = PRESSURE.default;
   heat = 0;
   frenzyArmed = false;
-  pins: number = FLOW.pins;
   stats: Stats = { lifetimePops: 0, lifetimePoints: 0, bestChain: 0, bestBubble: 0 };
   arena: Arena = { x: 0, y: 0, w: 1300, h: 640 };
   nozzles: Nozzle[] = [{ x: 0, y: 320, dx: 0.8, dy: -0.6 }];
@@ -87,9 +86,6 @@ export class Game {
     return n;
   }
 
-  maxPins(): number {
-    return FLOW.pins + this.level("pins");
-  }
 
   /** Radius of a freshly blown bubble at this pressure. */
   bubbleRadius(pressure = this.pressure): number {
@@ -241,7 +237,6 @@ export class Game {
 
   tick(h: number): void {
     this.time += h;
-    this.pins = Math.min(this.maxPins(), this.pins + h / FLOW.pinSeconds);
     if (this.producing) {
       this.emitTimer -= h;
       while (this.toEmit > 0 && this.emitTimer <= 0) {
@@ -667,13 +662,11 @@ export class Game {
     return Math.min(cap, 1 + FLOW.ripenRate * (1 + FLOW.ripenPerLevel * this.level("ripening")) * age);
   }
 
-  /** The player pops one bubble with a pin. */
-  click(x: number, y: number): boolean {
-    if (this.pins < 1) return false;
+  /** Pop the bubble at a point as a wave would.  The player has no way to do this: it is for tests and recordings. */
+  popAt(x: number, y: number): boolean {
     const b = this.bubbleAt(x, y);
     if (!b) return false;
-    this.pins -= 1;
-    this.pop(b, "manual");
+    this.pop(b, "wave");
     return true;
   }
 
@@ -701,8 +694,8 @@ export class Game {
   private pop(b: Bubble, cause: Cause): void {
     const c = this.combo;
     if (c.timer <= 0) {
-      // a new chain; a frenzy that is ready is spent on a chain the player starts
-      const frenzy = cause === "manual" && this.frenzyArmed;
+      // a new chain; a frenzy that is ready is spent on it
+      const frenzy = this.frenzyArmed;
       if (frenzy) {
         this.frenzyArmed = false;
         this.heat = 0;
@@ -720,7 +713,6 @@ export class Game {
     const ripe = this.ripeness(b.age);
     // a colour pays twice the one before; a rainbow pays like the best colour owned
     let points = base * mult * ripe * colourValue(b.colour === RAINBOW ? this.colours() - 1 : b.colour);
-    if (cause === "manual") points *= 1 + this.level("precision");
     if (cause === "wall") points *= SPIKES[this.spikes].pay;
     if (c.frenzy) points *= REWARD.frenzyMultiplier;
     points = Math.max(1, Math.round(points));
@@ -840,7 +832,6 @@ export class Game {
       if (own) own.charges = this.hoopCharges(own);
       else this.addGadget(u);
     }
-    if (id === "pins") this.pins = Math.min(this.maxPins(), this.pins + 1);
     return true;
   }
 
@@ -985,7 +976,6 @@ export class Game {
     this.heat = clamp(d.heat, 0, REWARD.heatFull);
     this.frenzyArmed = d.frenzyArmed;
     this.stats = { ...d.stats };
-    this.pins = this.maxPins();
     this.gadgets = [];
     this.nextGadgetId = 0;
     for (const u of UNLOCKS) {

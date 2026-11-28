@@ -1,7 +1,7 @@
 import { BUBBLE, TIERS, UNLOCK_TOTAL } from "./config/balance";
 import { PopAudio } from "./audio/audio";
 import { Game, MILESTONES } from "./game/game";
-import type { Bubble, Gadget, Settings } from "./game/types";
+import type { Gadget, Settings } from "./game/types";
 import { computeLayout } from "./machine/layout";
 import { clearSave, DEFAULT_SETTINGS, readSave, writeSave } from "./persistence/save";
 import { View } from "./rendering/view";
@@ -61,7 +61,6 @@ function save(): void {
 function show(g: Game): void {
   game = g;
   ui.game = g;
-  view.hover = undefined;
   relayout(true);
 }
 
@@ -173,17 +172,6 @@ function vibrate(pattern: number | number[]): void {
   if (settings.haptics && "vibrate" in navigator) navigator.vibrate(pattern);
 }
 
-function pop(b: Bubble): void {
-  void audio.unlock();
-  if (game.pins < 1) {
-    ui.outOfPins();
-    return;
-  }
-  if (!game.click(b.x, b.y)) return;
-  view.hover = undefined;
-  vibrate(8);
-}
-
 /** Coins near the pointer are picked up: sweep along the floor. */
 function sweep(x: number, y: number): void {
   if (game.collectAt(x, y) > 0) void audio.unlock();
@@ -192,25 +180,15 @@ function sweep(x: number, y: number): void {
 // ---------------------------------------------------------------- pointer
 
 let drag: { gadget: Gadget; exit: boolean; startX: number; startY: number; moved: boolean; offX: number; offY: number } | null = null;
-let touchTarget: Bubble | undefined;
 
 canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId);
   const p = view.toWorld(e.clientX, e.clientY);
   sweep(p.x, p.y);
-  const bubble = game.bubbleAt(p.x, p.y);
   const hit = game.gadgetAt(p.x, p.y);
   if (hit) {
     const gp = game.gadgetPos(hit.gadget, hit.exit);
     drag = { gadget: hit.gadget, exit: hit.exit, startX: p.x, startY: p.y, moved: false, offX: gp.x - p.x, offY: gp.y - p.y };
-    return;
-  }
-  if (e.pointerType === "mouse") {
-    if (bubble) pop(bubble);
-  } else {
-    // touch: hold to see the reach, lift to pop, slide off to cancel
-    touchTarget = bubble;
-    view.hover = bubble;
   }
 });
 
@@ -225,25 +203,15 @@ canvas.addEventListener("pointermove", (e) => {
     }
     return;
   }
-  const b = game.bubbleAt(p.x, p.y);
-  if (e.pointerType === "mouse") {
-    view.hover = b;
-    canvas.style.cursor = game.gadgetAt(p.x, p.y) ? "grab" : b ? "pointer" : "default";
-  } else if (touchTarget && b !== touchTarget) {
-    touchTarget = undefined;
-    view.hover = undefined;
-  }
+  if (e.pointerType === "mouse") canvas.style.cursor = game.gadgetAt(p.x, p.y) ? "grab" : "default";
 });
 
-function release(e: PointerEvent): void {
+function release(): void {
   if (drag) {
-    const p = view.toWorld(e.clientX, e.clientY);
     let changed = drag.moved;
     if (!drag.moved) {
-      // a tap on a gadget: pop the bubble under it if there is one, else turn or recolour it
-      const b = game.bubbleAt(p.x, p.y);
-      if (b) pop(b);
-      else changed = game.tapGadget(drag.gadget.id);
+      // a tap on a gadget turns or recolours it
+      changed = game.tapGadget(drag.gadget.id);
     }
     if (changed) {
       tutorial?.moved();
@@ -251,39 +219,12 @@ function release(e: PointerEvent): void {
     }
     drag = null;
     view.dragGadget = -1;
-    return;
   }
-  if (touchTarget && e.type === "pointerup") pop(touchTarget);
-  touchTarget = undefined;
-  if (e.pointerType !== "mouse") view.hover = undefined;
 }
 canvas.addEventListener("pointerup", release);
 canvas.addEventListener("pointercancel", release);
-canvas.addEventListener("pointerleave", () => {
-  if (!drag && !touchTarget) view.hover = undefined;
-});
 
 // ---------------------------------------------------------------- keyboard
-
-function nearestInDirection(dx: number, dy: number): Bubble | undefined {
-  const from = view.hover ?? { x: game.arena.x + game.arena.w / 2, y: game.arena.y + game.arena.h / 2 };
-  let best: Bubble | undefined;
-  let bestScore = Infinity;
-  for (const b of game.bubbles) {
-    if (b.life !== "live" || b === view.hover) continue;
-    const vx = b.x - from.x;
-    const vy = b.y - from.y;
-    const along = vx * dx + vy * dy;
-    if (view.hover && along <= 0) continue;
-    const across = Math.abs(vx * dy - vy * dx);
-    const score = Math.abs(along) + across * 2.5;
-    if (score < bestScore) {
-      best = b;
-      bestScore = score;
-    }
-  }
-  return best;
-}
 
 window.addEventListener("keydown", (e) => {
   const tag = (e.target as HTMLElement).tagName;
@@ -292,15 +233,7 @@ window.addEventListener("keydown", (e) => {
     else if (e.key === "Escape" && ui.shopOpen()) ui.toggleShop(false);
     return;
   }
-  const dir: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-  if (dir[e.key]) {
-    const b = nearestInDirection(...dir[e.key]);
-    if (b) view.hover = b;
-    e.preventDefault();
-  } else if (e.key === "Enter" || e.key === " ") {
-    if (view.hover) pop(view.hover);
-    e.preventDefault();
-  } else if (e.key === "b" || e.key === "B") { if (!e.repeat) hold(true); }
+  if (e.key === "b" || e.key === "B") { if (!e.repeat) hold(true); }
   else if (e.key === "c" || e.key === "C") game.collectAll();
   else if (e.key === "s" || e.key === "S") ui.toggleShop();
   else if (e.key === "m" || e.key === "M") {
@@ -347,7 +280,7 @@ function frame(now: number): void {
         // a wall of pops in one frame would be mush: the first few carry it
         if (pops++ < 6) {
           const size = (f.r - BUBBLE.minRadius) / (BUBBLE.maxRadius * 1.35 - BUBBLE.minRadius);
-          audio.pop(size, ((f.x - a.x) / a.w) * 2 - 1, f.cause === "manual" ? 1.2 : f.cause === "wall" ? 0.8 : 1);
+          audio.pop(size, ((f.x - a.x) / a.w) * 2 - 1, f.cause === "wall" ? 0.8 : 1);
         }
         dirty = true;
       } else if (f.kind === "coin") {

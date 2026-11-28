@@ -51,7 +51,6 @@ export class Ui {
   private last = "";
   private shopKey = "";
   private resultTimer = 0;
-  private noPin = 0;
 
   constructor(public game: Game, private settings: Settings, private hooks: UiHooks) {
     const blow = $("blow");
@@ -199,10 +198,6 @@ export class Ui {
     this.resultTimer = window.setTimeout(() => el.classList.remove("show"), 2200);
   }
 
-  /** The player tried to pop with no pin left. */
-  outOfPins(): void {
-    this.noPin = performance.now() + 500;
-  }
 
   /** Called every frame; touches the DOM only when something changed. */
   update(): void {
@@ -210,34 +205,21 @@ export class Ui {
     const plan = g.batchPlan();
     const cap = g.capacity();
     const live = g.liveCount();
-    const pins = Math.floor(g.pins + 1e-6);
-    const pinPart = Math.round((g.pins - pins) * 10);
     const t = this.tutor;
-    const empty = performance.now() < this.noPin;
     const lying = g.coins.reduce((n, c) => n + (c.rest ? 1 : 0), 0);
     const loose = lying ? g.loose() : 0;
     const key = [g.wallet, g.stats.lifetimePops, g.stats.bestChain, Math.round(g.heat), g.frenzyArmed, g.producing, g.tier,
-      cap, live, plan.count, Math.round(plan.radius), Math.round(g.pressure * 100), pins, pinPart, g.maxPins(), g.collected(),
-      t?.step, this.shopOpen(), empty, loose].join("|");
+      cap, live, plan.count, Math.round(plan.radius), Math.round(g.pressure * 100), g.collected(),
+      t?.step, this.shopOpen(), loose].join("|");
     if (key !== this.last) {
       this.last = key;
       $("wallet").textContent = fmt(g.wallet);
       $("pops").textContent = fmt(g.stats.lifetimePops);
       $("best").textContent = fmt(g.stats.bestChain);
       $("collected").textContent = `${g.collected()} / ${UNLOCK_TOTAL}`;
-      const max = g.maxPins();
-      let pinHtml = "";
-      for (let i = 0; i < max; i++) {
-        const fill = i < pins ? 100 : i === pins ? pinPart * 10 : 0;
-        pinHtml += `<i class="pin${fill >= 100 ? " full" : ""}" style="--fill:${fill}%"></i>`;
-      }
-      const pinBox = $("pins");
-      if (pinBox.innerHTML !== pinHtml) pinBox.innerHTML = pinHtml;
-      pinBox.setAttribute("aria-label", `${pins} of ${max} pins`);
-      $("pin-stat").classList.toggle("empty", empty);
       $("heat-fill").style.width = `${g.heat}%`;
       $("heat").classList.toggle("ready", g.frenzyArmed);
-      $("heat-label").textContent = g.frenzyArmed ? "Frenzy ready: next pop ×2" : g.combo.frenzy && g.combo.chain > 0 ? "Frenzy!" : "Heat";
+      $("heat-label").textContent = g.frenzyArmed ? "Frenzy ready: next chain ×2" : g.combo.frenzy && g.combo.chain > 0 ? "Frenzy!" : "Heat";
       $("tier-name").textContent = t ? "Tutorial" : TIERS[g.tier].name;
       $("capacity").textContent = `${live} / ${cap} bubbles · ${g.placed()} / ${g.slots()} gadgets out`;
       const full = plan.room === 0;
@@ -258,8 +240,8 @@ export class Ui {
       }
       const hint = $("hint");
       const sweepNow = lying >= 6 || (lying > 0 && live === 0);
-      hint.textContent = t ? "" : empty ? "No pins left: they grow back" : sweepNow ? `Sweep the floor: ${fmt(loose)} in coins` : live === 0 && !g.producing ? "Blow some bubbles" : "";
-      hint.classList.toggle("nudge", !t && !empty && (sweepNow || live === 0));
+      hint.textContent = t ? "" : sweepNow ? `Sweep the floor: ${fmt(loose)} in coins` : live === 0 && !g.producing ? "Blow some bubbles" : "";
+      hint.classList.toggle("nudge", !t && (sweepNow || live === 0));
       $("floor").textContent = loose ? `+${fmt(loose)}` : "";
     }
     if (this.shopOpen()) this.renderShop();

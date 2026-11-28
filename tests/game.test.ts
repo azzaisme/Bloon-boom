@@ -81,31 +81,13 @@ describe("the flow", () => {
     run(g, FLOW.maxLife + 5);
     expect(g.bubbles.length).toBe(0);
   });
-
-  it("gives nothing for a click on empty space, and spends no pin", () => {
-    const g = empty();
-    put(g, 100, 100, 0);
-    expect(g.click(600, 600)).toBe(false);
-    expect(g.wallet).toBe(0);
-    expect(g.pins).toBe(FLOW.pins);
-  });
-
-  it("pins run out and grow back", () => {
-    const g = empty();
-    for (let i = 0; i < 5; i++) put(g, 100 + i * 150, 100 + (i % 2) * 300, i);
-    let ok = 0;
-    for (const b of [...g.bubbles]) if (g.click(b.x, b.y)) ok++;
-    expect(ok).toBe(FLOW.pins);
-    run(g, FLOW.pinSeconds + 0.2);
-    expect(g.pins).toBeGreaterThanOrEqual(1);
-  });
 });
 
 describe("coins", () => {
   it("a pop drops a coin that falls to the floor and pays when picked up", () => {
     const g = empty();
     put(g, 300, 200, 0);
-    g.click(300, 200);
+    g.popAt(300, 200);
     run(g, 3);
     expect(g.coins.length).toBe(1);
     const c = g.coins[0];
@@ -135,7 +117,7 @@ describe("coins", () => {
   it("coins left on the floor survive a save", () => {
     const g = empty();
     put(g, 300, 200, 0, "gold");
-    g.click(300, 200);
+    g.popAt(300, 200);
     run(g, 3);
     const data = parseSave(JSON.stringify(g.save({ settings: DEFAULT_SETTINGS, tutorialDone: true })))!;
     const g2 = empty();
@@ -153,7 +135,7 @@ describe("the colour rule", () => {
     const blue = put(g, 360, 300, 0);
     const green = put(g, 300, 360, 1);
     const rainbow = put(g, 240, 300, RAINBOW);
-    g.click(300, 300);
+    g.popAt(300, 300);
     run(g, 1);
     expect(g.bubbles.map((b) => b.id).sort()).toEqual([green.id, rainbow.id].sort());
     expect(g.bubbles.find((b) => b.id === blue.id)).toBeUndefined();
@@ -166,7 +148,7 @@ describe("the colour rule", () => {
     put(g, 300, 360, 1);
     put(g, 240, 300, 2);
     const far = put(g, 900, 600, 3);
-    g.click(300, 300);
+    g.popAt(300, 300);
     run(g, 1);
     expect(g.bubbles.map((b) => b.id)).toEqual([far.id]);
   });
@@ -178,7 +160,7 @@ describe("the colour rule", () => {
     put(g, 300, 300, 0, "bomb");
     const sameFar = put(g, 300 + d, 300, 0);
     const otherNear = put(g, 300, 350, 1);
-    g.click(300, 300);
+    g.popAt(300, 300);
     run(g, 1);
     expect(g.bubbles.find((b) => b.id === sameFar.id)).toBeUndefined();
     expect(g.bubbles.find((b) => b.id === otherNear.id)).toBeDefined();
@@ -186,7 +168,7 @@ describe("the colour rule", () => {
     const g2 = empty();
     put(g2, 300, 300, 0);
     const untouched = put(g2, 300 + d, 300, 0);
-    g2.click(300, 300);
+    g2.popAt(300, 300);
     run(g2, 1);
     expect(g2.bubbles.find((b) => b.id === untouched.id)).toBeDefined();
   });
@@ -196,7 +178,7 @@ describe("the colour rule", () => {
     give(g, "echo", 3);
     put(g, 300, 300, 0);
     const other = put(g, 350, 300, 1);
-    g.click(300, 300);
+    g.popAt(300, 300);
     const waves = run(g, 1).filter((f) => f.kind === "wave");
     expect(waves.length).toBe(2);
     expect(waves.filter((w) => w.kind === "wave" && w.echo).length).toBe(1);
@@ -207,7 +189,7 @@ describe("the colour rule", () => {
     const g = empty();
     put(g, 300, 300, 0, "lightning");
     for (let i = 0; i < 5; i++) put(g, 300 + (i + 1) * 60, 500, 1 + (i % 3));
-    g.click(300, 300);
+    g.popAt(300, 300);
     const fx = run(g, 1);
     expect(fx.filter((f) => f.kind === "bolt").length).toBe(3);
     expect(pops(fx).length).toBeGreaterThanOrEqual(4);
@@ -222,7 +204,7 @@ describe("chains", () => {
     put(g, 350, 300, 0);
     put(g, 300, 250, 0);
     const mid = put(g, 300, 350, 0);
-    g.click(300, 300);
+    g.popAt(300, 300);
     const p = pops(run(g, 1));
     expect(p.length).toBe(5);
     expect(p.filter((f) => Math.abs(f.x - mid.x) < 3 && Math.abs(f.y - mid.y) < 3).length).toBe(1);
@@ -244,28 +226,18 @@ describe("chains", () => {
     }
     expect(blown).toBeGreaterThan(0);
     const first = g.bubbles.find((b) => b.life === "live")!;
-    g.click(first.x, first.y);
+    g.popAt(first.x, first.y);
     run(g, FLOW.maxLife + 20);
     expect(g.bubbles.length).toBe(0);
     expect(g.pendingEvents()).toBe(0);
   });
 
-  it("precision pays only on the bubble the player popped", () => {
-    const g = empty();
-    give(g, "precision", 3);
-    put(g, 300, 300, 0);
-    put(g, 350, 300, 0);
-    g.click(300, 300);
-    const p = pops(run(g, 1));
-    expect(p.map((f) => f.points)).toEqual([4, 1]);
-  });
-
-  it("frenzy is spent on the next chain the player starts and doubles it", () => {
+  it("frenzy is spent on the next chain and doubles it", () => {
     const g = empty();
     g.frenzyArmed = true;
     g.heat = 100;
     put(g, 300, 300, 0);
-    g.click(300, 300);
+    g.popAt(300, 300);
     run(g, 0.5);
     expect(g.loose()).toBe(2);
     expect(g.frenzyArmed).toBe(false);
@@ -289,7 +261,7 @@ describe("bubble powers", () => {
   it("a twin pops into two plain bubbles, which do not split again", () => {
     const g = empty();
     put(g, 300, 300, 2, "twin");
-    g.click(300, 300);
+    g.popAt(300, 300);
     run(g, 0.2);
     expect(g.bubbles.length).toBe(2);
     expect(g.bubbles.every((b) => b.special === "normal" && b.colour === 2)).toBe(true);
@@ -311,7 +283,7 @@ describe("bubble powers", () => {
     put(g, 300, 300, 0, "heart");
     const near = put(g, 350, 300, 1);
     const far = put(g, 900, 300, 1);
-    g.click(300, 300);
+    g.popAt(300, 300);
     run(g, 0.1);
     expect(near.life).toBe("live");
     expect(near.age - far.age).toBeCloseTo(6, 1);
@@ -413,7 +385,7 @@ describe("colours", () => {
       const g = empty();
       setup?.(g);
       put(g, 300, 300, colour);
-      g.click(300, 300);
+      g.popAt(300, 300);
       return pops(run(g, 0.5))[0].points;
     };
     expect([0, 1, 2, 3, 4, 5].map((c) => pay(c))).toEqual([1, 2, 4, 8, 16, 32]);
@@ -472,7 +444,7 @@ describe("the spike wall", () => {
     const g = empty();
     g.spikes = 3;
     put(g, 300, 300, 0);
-    g.click(300, 300);
+    g.popAt(300, 300);
     expect(pops(run(g, 0.5))[0].points).toBe(1);
     const data = parseSave(JSON.stringify(g.save({ settings: DEFAULT_SETTINGS, tutorialDone: true })))!;
     const g2 = empty();
@@ -483,8 +455,8 @@ describe("the spike wall", () => {
 });
 
 describe("unlockables", () => {
-  it("there are fifty-three, with nine shaped bubble types and the rainbow", () => {
-    expect(UNLOCK_TOTAL).toBe(58);
+  it("there are fifty-six, with nine shaped bubble types and the rainbow", () => {
+    expect(UNLOCK_TOTAL).toBe(56);
     expect(new Set(UNLOCKS.map((u) => u.id)).size).toBe(UNLOCKS.length);
     expect(UNLOCKS.filter((u) => u.group === "types").length).toBe(15);
   });

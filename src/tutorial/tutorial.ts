@@ -1,4 +1,4 @@
-import { UNLOCKS } from "../config/balance";
+import { UNLOCK_TOTAL, UNLOCKS } from "../config/balance";
 import { Game } from "../game/game";
 import type { Fx } from "../game/types";
 
@@ -11,7 +11,6 @@ function priceOf(g: Game, id: string): number {
 /** Things the tutorial waits for that the rules do not record. */
 interface Seen {
   wall: boolean;
-  manual: boolean;
   moved: boolean;
   hoop: boolean;
 }
@@ -39,10 +38,9 @@ export const TUTOR_STEPS: TutorStep[] = [
     done: (g) => g.wallet > 0,
   },
   {
-    text: "The longer a bubble lives, the more it pays: it glows as it ripens. Blow again, then pop one yourself. Its wave pops neighbours of the same colour. Each pop of yours costs a pin, and pins grow back.",
+    text: "The longer a bubble lives, the more it pays: it glows as it ripens. A pop also sends a wave that pops neighbours of the same colour, and pops close together build a chain. Blow again and watch a few reach the spikes.",
     nudge: "blow",
-    setup: (g) => { g.pins = g.maxPins(); },
-    done: (_g, s) => s.manual,
+    done: (_g, s) => s.wall,
   },
   {
     text: "So keep them alive longer. Open the Shop, go to Gadgets and buy the Fan.",
@@ -66,7 +64,7 @@ export const TUTOR_STEPS: TutorStep[] = [
     done: (_g, s) => s.hoop,
   },
   {
-    text: "That is all of it. Power bubbles are shaped like what they do, the older the bubble the bigger its coin, and there are 58 things to unlock: each new colour pays double the last. Fans, planks, whirlpools and portals make the paths; long lives make the points.",
+    text: `That is all of it. Power bubbles are shaped like what they do, the older the bubble the bigger its coin, and there are ${UNLOCK_TOTAL} things to unlock: each new colour pays double the last. Fans, planks, whirlpools and portals make the paths; long lives make the points.`,
     done: () => false,
   },
 ];
@@ -75,7 +73,7 @@ export const TUTOR_STEPS: TutorStep[] = [
 export class Tutorial {
   readonly game: Game;
   index = 0;
-  private seen: Seen = { wall: false, manual: false, moved: false, hoop: false };
+  private seen: Seen = { wall: false, moved: false, hoop: false };
 
   constructor(seed = 7) {
     this.game = new Game(seed);
@@ -91,7 +89,7 @@ export class Tutorial {
   }
 
   private enter(): void {
-    this.seen = { wall: false, manual: false, moved: false, hoop: false };
+    this.seen = { wall: false, moved: false, hoop: false };
     this.step.setup?.(this.game);
   }
 
@@ -103,7 +101,6 @@ export class Tutorial {
   observe(fx: Fx[]): void {
     for (const f of fx) {
       if (f.kind === "pop" && f.cause === "wall") this.seen.wall = true;
-      else if (f.kind === "pop" && f.cause === "manual") this.seen.manual = true;
       else if (f.kind === "gadget" && f.what === "hoop") this.seen.hoop = true;
     }
   }

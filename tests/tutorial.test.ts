@@ -25,9 +25,7 @@ describe("tutorial", () => {
     run(40, 99);
     g.blow();
     run(3, 99);
-    const b = g.bubbles.find((o) => o.life === "live")!;
-    expect(g.click(b.x, b.y)).toBe(true);
-    run(1, 4);
+    run(40, 4);
     expect(t.index).toBe(4);
     expect(g.buy("fan")).toBe(true);
     run(0.1, 5);

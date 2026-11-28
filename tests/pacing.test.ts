@@ -4,8 +4,7 @@ import { Game } from "../src/game/game";
 import { computeLayout } from "../src/machine/layout";
 
 /**
- * A plain bot: blows whenever it can, sweeps up the coins twice a second, spends a pin on the bubble with the most
- * same-coloured neighbours, buys the cheapest thing on offer and leaves its
+ * A plain bot: blows whenever it can, sweeps up the coins twice a second, buys the cheapest thing on offer and leaves its
  * gadgets where they land.  A player who lays out paths does better.
  */
 async function play(seed: number, minutes: number) {
@@ -26,18 +25,6 @@ async function play(seed: number, minutes: number) {
     if (i % 30 !== 0) continue;
     g.blow();
     g.collectAll();
-    if (g.pins >= 1) {
-      let best = null as null | { x: number; y: number };
-      let most = 1;
-      for (const b of g.bubbles) {
-        if (b.life !== "live" || b.emerge < 1) continue;
-        const reach = g.reachOf(b);
-        let n = 0;
-        for (const o of g.bubbles) if (o !== b && o.colour === b.colour && Math.hypot(o.x - b.x, o.y - b.y) < reach) n++;
-        if (n > most) { most = n; best = b; }
-      }
-      if (best) g.click(best.x, best.y);
-    }
     const stuck = new Set<string>();
     for (;;) {
       const next = g.nextTierCost();

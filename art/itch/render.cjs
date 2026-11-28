@@ -40,7 +40,6 @@ const GAME = process.env.GAME_URL || "http://localhost:4173/";
     g.wallet = 48250; p.relayout();
   });
   await blow(16);
-  await pg.evaluate(() => { const g = window.popfinity.game; const b = g.bubbles.find((o) => o.life === "live" && o.x > g.arena.x + g.arena.w * 0.5); if (b) g.click(b.x, b.y); });
   await pg.waitForTimeout(450);
   await snap("screenshot-3-chain");
   await blow(6);

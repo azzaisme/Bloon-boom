@@ -120,13 +120,6 @@ html, body {
 
 #debug { position: absolute; left: 8px; top: 8px; font: 12px ui-monospace, monospace; color: #9f9; background: #0008; padding: 4px 6px; border-radius: 6px; }
 
-#pins { display: flex; gap: 4px; align-items: center; height: 25px; }
-.pin {
-  width: 15px; height: 15px; border-radius: 50%; border: 2.5px solid var(--ink);
-  background: linear-gradient(to top, #8a93c4 var(--fill), #3a3560 var(--fill));
-}
-.pin.full { background: var(--pink); box-shadow: 0 0 0 1.5px var(--paper) inset; }
-#pin-stat.empty { animation: shake 0.25s 2; border-color: var(--red); }
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 
 #tutor {
@@ -321,8 +314,6 @@ body.compact .stat { min-width: 0; padding: 0 8px 1px; border-width: 2px; box-sh
 body.compact .label { font-size: 9px; }
 body.compact #points-stat { flex-basis: 132px; width: 132px; }
 body.compact .value { font-size: 17px; }
-body.compact #pins { height: 18px; }
-body.compact .pin { width: 12px; height: 12px; }
 body.compact #heat { height: 20px; max-width: 150px; }
 body.compact #heat-label { font-size: 12px; }
 body.compact #controls { padding: 4px 16px 5px; gap: 10px; }
@@ -356,6 +347,6 @@ body.rotated #app {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #hint.nudge, .btn.nudge, #heat.ready, #pin-stat.empty, .float i, .logo span, .logo .o, .menu-llama { animation: none; }
+  #hint.nudge, .btn.nudge, #heat.ready, .float i, .logo span, .logo .o, .menu-llama { animation: none; }
   .float i { top: auto; bottom: 8%; }
 }

@@ -22,8 +22,8 @@ export interface MachineTier {
 
 export const TIERS: MachineTier[] = [
   { name: "Bubble Wand", capacity: 6, nozzles: 1, cost: 0, slots: 3 },
-  { name: "Bubble Blower", capacity: 14, nozzles: 2, cost: 90, slots: 4 },
-  { name: "Bubble Generator", capacity: 30, nozzles: 3, cost: 5800, slots: 6 },
+  { name: "Bubble Blower", capacity: 14, nozzles: 2, cost: 50, slots: 4 },
+  { name: "Bubble Generator", capacity: 30, nozzles: 3, cost: 3800, slots: 6 },
   { name: "Bubble Factory", capacity: 60, nozzles: 4, cost: 180000, slots: 8 },
   { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 1900000, slots: 10 },
   { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 26000000, slots: 12 },
@@ -81,9 +81,6 @@ export const FLOW = {
   /** Seconds after a pop in which the next pop continues the chain. */
   comboWindow: 1.3,
   comboWindowPerLevel: 0.5,
-  /** Pins: how many pops of your own you can hold, and seconds to regrow one. */
-  pins: 3,
-  pinSeconds: 2.5,
   breezePerLevel: 0.12,
   luckyPerLevel: 0.25,
 };
@@ -262,9 +259,7 @@ export const UNLOCKS: Unlock[] = [
   // boosts: bought in levels
   boost("shockwave", "Shockwave", 18, 0, 8, (l) => `Waves reach ${pct(WAVE.reachPerShockLevel * (l + 1))} further`),
   boost("ripening", "Ripening", 40, 0, 5, (l) => `Bubbles gain value ${pct(FLOW.ripenPerLevel * (l + 1))} faster`),
-  boost("precision", "Precision", 60, 0, 5, (l) => `A bubble you pop yourself pays ×${l + 2}`),
   boost("tank", "Tank capacity", 80, 1, 5, (l) => `Capacity +${(l + 1) * 10}%`),
-  boost("pins", "Extra pin", 150, 1, 3, (l) => `Hold ${FLOW.pins + l + 1} pins`),
   boost("combo", "Combo keeper", 200, 1, 3, (l) => `A chain waits ${(FLOW.comboWindow + FLOW.comboWindowPerLevel * (l + 1)).toFixed(1)} s for its next pop`),
   boost("echo", "Echo", 600, 2, 3, (l) => `Each pop sends a second, delayed wave at ${pct(WAVE.echoReach[l + 1])} reach`),
   boost("magnetism", "Magnetism", 500, 2, 3, (l) => `Matching colours drift together (strength ${l + 1})`),

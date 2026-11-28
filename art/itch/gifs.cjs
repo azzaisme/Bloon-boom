@@ -78,7 +78,7 @@ const want = (name) => process.argv.length < 3 || process.argv.slice(2).includes
     await pg.close();
   }
 
-  // 2. a full machine and a chain: pop one bubble with a pin and watch its colour go
+  // 2. a full machine: bubbles reach the spikes in bunches and their colours go off in chains
   if (want("chains")) {
     const { pg, dir, roll, skip } = await stage(br, GAME + "?debug&play&notutorial");
     await pg.evaluate(() => {
@@ -90,30 +90,7 @@ const want = (name) => process.argv.length < 3 || process.argv.slice(2).includes
     });
     const fill = () => pg.evaluate(() => { const g = window.popfinity.game; if (!g.producing) g.blow(); });
     for (let i = 0; i < 10; i++) { await fill(); await skip(0.35); }
-    const pop = async () => {
-      // the bubble with the most neighbours of its own colour
-      const at = await pg.evaluate(() => {
-        const g = window.popfinity.game; let best = null, most = -1;
-        for (const b of g.bubbles) {
-          if (b.life !== "live" || b.emerge < 1) continue;
-          let n = 0;
-          for (const o of g.bubbles) if (o !== b && o.colour === b.colour && Math.hypot(o.x - b.x, o.y - b.y) < 170) n++;
-          if (n > most) { most = n; best = b; }
-        }
-        return best ? [best.x, best.y] : null;
-      });
-      if (!at) return;
-      const [x, y] = await onPage(pg, at[0], at[1]);
-      await pg.mouse.move(x, y);
-      await pg.mouse.click(x, y);
-    };
-    await roll(1.2, (i) => (i % 7 === 0 ? fill() : null));
-    await pop();
-    await roll(1.6, (i) => (i % 7 === 0 ? fill() : null));
-    await pop();
-    await roll(1.6, (i) => (i % 7 === 0 ? fill() : null));
-    await pop();
-    await roll(1.4, (i) => (i % 7 === 0 ? fill() : null));
+    await roll(6, (i) => (i % 7 === 0 ? fill() : null));
     encode(dir, "gif-2-chains", 480, 80); // busier picture: a little smaller to stay under itch's 3 MB
     await pg.close();
   }

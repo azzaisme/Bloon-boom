@@ -1,6 +1,6 @@
 import { BUBBLE, COLOUR_HEX, GADGET, RAINBOW, RAINBOW_HEX, type HoopType, type Special } from "../config/balance";
 import type { Game } from "../game/game";
-import type { Bubble, Fx, Gadget } from "../game/types";
+import type { Fx, Gadget } from "../game/types";
 import { WORLD_H, type Layout } from "../machine/layout";
 import { Atlas, BUBBLE_CELL, shrunk } from "./atlas";
 import { colourHex, INK, shade } from "./bubbleSprites";
@@ -24,7 +24,6 @@ export class View {
   readonly atlas = new Atlas();
   layout!: Layout;
   reducedMotion = false;
-  hover: Bubble | undefined;
   dragGadget = -1;
   /** Pixels per world unit. */
   scale = 1;
@@ -107,10 +106,9 @@ export class View {
           break;
         case "pop":
           if (this.bursts.length < 260) {
-            this.bursts.push({ x: f.x, y: f.y, r: f.r, colour: f.colour, age: 0, seed: Math.random() * 6.28, big: f.cause === "manual" || f.special !== "normal" });
+            this.bursts.push({ x: f.x, y: f.y, r: f.r, colour: f.colour, age: 0, seed: Math.random() * 6.28, big: f.special !== "normal" });
           }
-          if (f.cause === "manual") this.shake = Math.max(this.shake, 3);
-          if (this.scores.length < 60 && (f.points >= 3 || f.cause === "manual")) {
+          if (this.scores.length < 60 && f.points >= 3) {
             this.scores.push({ x: Math.min(f.x, this.layout.arena.x + this.layout.arena.w - 40), y: f.y, text: `${fmt(f.points)}`, age: 0, big: false });
           }
           break;
@@ -207,7 +205,6 @@ export class View {
     this.drawLlama(game);
     this.drawFx();
     this.drawScores();
-    this.drawHover(game);
     if (game.combo.chain >= 3) this.drawCombo(game);
   }
 
@@ -556,25 +553,6 @@ export class View {
     ctx.globalAlpha = 1;
   }
 
-  /** Shows how far the hovered bubble's first wave would reach, without popping it. */
-  private drawHover(game: Game): void {
-    const b = this.hover;
-    if (!b || b.life !== "live") return;
-    const ctx = this.ctx;
-    const reach = game.reachOf(b);
-    ctx.save();
-    ctx.setLineDash([12, 12]);
-    ctx.lineDashOffset = this.reducedMotion ? 0 : -this.time * 30;
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, reach, 0, Math.PI * 2);
-    ctx.lineWidth = 7;
-    ctx.strokeStyle = INK + "aa";
-    ctx.stroke();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = colourHex(b.colour);
-    ctx.stroke();
-    ctx.restore();
-  }
 
   private drawCombo(game: Game): void {
     const ctx = this.ctx;

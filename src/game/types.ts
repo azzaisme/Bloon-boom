@@ -3,7 +3,7 @@ import type { GadgetKind, HoopType, Special } from "../config/balance";
 export type { Special };
 export type Life = "live" | "pending" | "popped";
 /** Why a bubble popped. */
-export type Cause = "manual" | "wave" | "bolt" | "wall" | "cactus" | "age";
+export type Cause = "wave" | "bolt" | "wall" | "cactus" | "age";
 
 export interface Bubble {
   id: number;
