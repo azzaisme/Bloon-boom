@@ -691,6 +691,18 @@ export class Game {
     if (b && b.life === "pending") this.pop(b, e.cause);
   }
 
+  /** What a bubble is before it ages: its kind's pay times its colour's.  A colour pays twice the one before;
+   *  a rainbow pays like the best colour owned. */
+  rank(b: Bubble): number {
+    const base = b.special === "gold" ? REWARD.gold : b.special === "bonus" ? REWARD.bonus : REWARD.normal;
+    return base * colourValue(b.colour === RAINBOW ? this.colours() - 1 : b.colour);
+  }
+
+  /** What the spikes would pay for this bubble right now, before any chain bonus: the number written on it. */
+  worth(b: Bubble): number {
+    return Math.max(1, Math.round(this.rank(b) * this.ripeness(b.age) * SPIKES[this.spikes].pay));
+  }
+
   private pop(b: Bubble, cause: Cause): void {
     const c = this.combo;
     if (c.timer <= 0) {
@@ -708,11 +720,9 @@ export class Game {
     c.timer = FLOW.comboWindow + FLOW.comboWindowPerLevel * this.level("combo");
     b.life = "popped";
     const index = c.chain++;
-    const base = b.special === "gold" ? REWARD.gold : b.special === "bonus" ? REWARD.bonus : REWARD.normal;
     const mult = Math.min(REWARD.comboCap, 1 + Math.floor(index / REWARD.comboEvery));
     const ripe = this.ripeness(b.age);
-    // a colour pays twice the one before; a rainbow pays like the best colour owned
-    let points = base * mult * ripe * colourValue(b.colour === RAINBOW ? this.colours() - 1 : b.colour);
+    let points = this.rank(b) * mult * ripe;
     if (cause === "wall") points *= SPIKES[this.spikes].pay;
     if (c.frenzy) points *= REWARD.frenzyMultiplier;
     points = Math.max(1, Math.round(points));

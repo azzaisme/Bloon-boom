@@ -12,12 +12,24 @@ interface Bolt { x1: number; y1: number; x2: number; y2: number; wait: number; a
 interface Spark { x: number; y: number; age: number; colour: string }
 
 interface Score { x: number; y: number; text: string; age: number; big: boolean }
+/** A little "x3" that jumps off a bubble when its value steps up. */
+interface Tag { x: number; y: number; text: string; age: number; big: boolean }
+/** What the view remembers of a bubble, to notice its value stepping up. */
+interface Seen { step: number; rank: number; pulse: number; frame: number }
 
 const HOOP_GIVES: Partial<Record<HoopType, Special>> = {
   star: "bonus", gilding: "gold", fuse: "bomb", spark: "lightning", heart: "heart", twin: "twin", clock: "clock",
   magnet: "magnet", ghost: "ghost", rainbow: "normal",
 };
-const fmt = (n: number) => (n >= 10000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : `${Math.round(n)}`);
+const fmt = (n: number) => {
+  if (n < 10000) return `${Math.round(n)}`;
+  const units = ["k", "M", "B", "T"];
+  let u = -1;
+  while (n >= 1000 && u < units.length - 1) { n /= 1000; u++; }
+  return `${n.toFixed(n >= 100 ? 0 : 1)}${units[u]}`;
+};
+/** The size numbers are drawn at before they are scaled onto bubbles. */
+const LABEL_PX = 40;
 
 /** Draws the world and plays the effects the game reports. */
 export class View {
@@ -39,6 +51,11 @@ export class View {
   private bolts: Bolt[] = [];
   private sparks: Spark[] = [];
   private scores: Score[] = [];
+  private tags: Tag[] = [];
+  private seen = new Map<number, Seen>();
+  private frame = 0;
+  /** Numbers drawn once and kept, so two hundred bubbles do not each lay out text every frame. */
+  private labels = new Map<string, HTMLCanvasElement>();
   private bumps = new Map<number, number>();
   private shake = 0;
   private grain: CanvasPattern | null = null;
@@ -158,6 +175,9 @@ export class View {
     for (const s of this.sparks) s.age += dt;
     for (const s of this.scores) s.age += dt;
     this.scores = this.scores.filter((s) => s.age < 0.9);
+    for (const t of this.tags) t.age += dt;
+    this.tags = this.tags.filter((t) => t.age < 0.7);
+    for (const v of this.seen.values()) v.pulse = Math.max(0, v.pulse - dt * 3.2);
     for (const [id, v] of this.bumps) v <= 0 ? this.bumps.delete(id) : this.bumps.set(id, v - dt * 5);
     for (const b of this.bolts) (b.wait > 0 ? (b.wait -= dt) : (b.age += dt));
     this.rings = this.rings.filter((r) => r.age < r.life);
@@ -204,6 +224,7 @@ export class View {
     this.drawCoins(game);
     this.drawLlama(game);
     this.drawFx();
+    this.drawTags();
     this.drawScores();
     if (game.combo.chain >= 3) this.drawCombo(game);
   }
@@ -276,6 +297,81 @@ export class View {
       this.atlas.bubble(ctx, b.colour, b.special, pending, b.x, b.y, k * (1 + q), k * (1 - q));
       if (b.special === "ghost") ctx.globalAlpha = 1;
     }
+    this.drawWorths(game);
+  }
+
+  /** A number, drawn once in the game's lettering and kept. */
+  private label(text: string, fill: string): HTMLCanvasElement {
+    const key = fill + text;
+    let c = this.labels.get(key);
+    if (c) return c;
+    if (this.labels.size > 600) this.labels.clear();
+    c = document.createElement("canvas");
+    const g = c.getContext("2d")!;
+    const font = `${LABEL_PX}px Bangers, "Arial Black", sans-serif`;
+    g.font = font;
+    c.width = Math.ceil(g.measureText(text).width + LABEL_PX * 0.5);
+    c.height = Math.ceil(LABEL_PX * 1.3);
+    g.font = font;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.lineJoin = "round";
+    g.lineWidth = LABEL_PX * 0.24;
+    g.strokeStyle = INK;
+    g.strokeText(text, c.width / 2, c.height / 2);
+    g.fillStyle = fill;
+    g.fillText(text, c.width / 2, c.height / 2);
+    this.labels.set(key, c);
+    return c;
+  }
+
+  /** Every bubble wears what it is worth right now.  The number climbs as the bubble ripens, and jumps, with a
+   *  little "x3" flying off, each time its value steps up: a whole step of ripeness, or a hoop making it more. */
+  private drawWorths(game: Game): void {
+    const ctx = this.ctx;
+    this.frame++;
+    for (const b of game.bubbles) {
+      if (b.life !== "live" || b.emerge < 1) continue;
+      const ripe = game.ripeness(b.age);
+      const step = Math.floor(ripe);
+      const rank = game.rank(b);
+      let v = this.seen.get(b.id);
+      if (!v) this.seen.set(b.id, (v = { step, rank, pulse: 0, frame: this.frame }));
+      v.frame = this.frame;
+      if (rank > v.rank) {
+        v.pulse = 1.6;
+        if (this.tags.length < 90) this.tags.push({ x: b.x, y: b.y - b.r, text: `x${fmt(rank / v.rank)}`, age: 0, big: true });
+      } else if (step > v.step) {
+        v.pulse = 1;
+        if (this.tags.length < 60) this.tags.push({ x: b.x + b.r * 0.5, y: b.y - b.r * 0.8, text: `x${step}`, age: 0, big: false });
+      }
+      v.step = step;
+      v.rank = rank;
+      const hot = v.pulse > 0.05;
+      const img = this.label(fmt(game.worth(b)), hot ? "#fff27a" : "#fffdf2");
+      // sized to its bubble, and it jumps when the value steps up
+      const bounce = this.reducedMotion ? 0 : Math.sin(Math.min(1, v.pulse) * Math.PI) * 0.55 * Math.min(1.6, v.pulse + 0.4);
+      const h = Math.min(b.r * 1.05, 30) * (1 + bounce);
+      const w = Math.min((img.width / img.height) * h, b.r * 2.3 * (1 + bounce));
+      const hh = (w * img.height) / img.width;
+      ctx.drawImage(img, b.x - w / 2, b.y + b.r * 0.42 - hh / 2, w, hh);
+    }
+    if (this.frame % 120 === 0) for (const [id, v] of this.seen) if (v.frame !== this.frame) this.seen.delete(id);
+  }
+
+  private drawTags(): void {
+    const ctx = this.ctx;
+    for (const t of this.tags) {
+      const k = t.age / 0.7;
+      const img = this.label(t.text, t.big ? "#ff8fb5" : "#fff27a");
+      // pops out big, settles, drifts up and fades
+      const grow = this.reducedMotion ? 1 : 1 + Math.max(0, 1 - k * 5) * 0.8;
+      const h = (t.big ? 36 : 24) * grow;
+      const w = (img.width / img.height) * h;
+      ctx.globalAlpha = 1 - k * k * k;
+      ctx.drawImage(img, t.x - w / 2, t.y - k * (t.big ? 44 : 28) - h / 2, w, h);
+    }
+    ctx.globalAlpha = 1;
   }
 
   /** Coins on their way down and lying on the floor: bigger and brighter the more they hold. */
