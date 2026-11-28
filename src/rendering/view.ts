@@ -2,7 +2,8 @@ import { COLOUR_HEX, GADGET, RAINBOW, RAINBOW_HEX, type HoopType, type Special }
 import type { Game } from "../game/game";
 import type { Bubble, Fx, Gadget } from "../game/types";
 import { WORLD_H, type Layout } from "../machine/layout";
-import { BubbleSprites, colourHex, INK, shade } from "./bubbleSprites";
+import { Atlas, BUBBLE_CELL } from "./atlas";
+import { colourHex, INK, shade } from "./bubbleSprites";
 import { drawMachine, type MachineState } from "./machine";
 
 interface Ring { x: number; y: number; reach: number; colour: number; age: number; life: number; echo: boolean }
@@ -12,10 +13,6 @@ interface Spark { x: number; y: number; age: number; colour: string }
 
 interface Score { x: number; y: number; text: string; age: number; big: boolean }
 
-const HOOP_COLOUR: Record<HoopType, string> = {
-  paint: "#ff6a9c", pump: "#5fd98a", star: "#fff27a", gilding: "#ffd447", fuse: "#d9503f", spark: "#fff27a",
-  heart: "#ff6a9c", twin: "#3fc4ee", clock: "#ffab3d", magnet: "#d9503f", ghost: "#e8f8ff", rainbow: "#ffffff",
-};
 const HOOP_GIVES: Partial<Record<HoopType, Special>> = {
   star: "bonus", gilding: "gold", fuse: "bomb", spark: "lightning", heart: "heart", twin: "twin", clock: "clock",
   magnet: "magnet", ghost: "ghost", rainbow: "normal",
@@ -24,7 +21,7 @@ const fmt = (n: number) => (n >= 10000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 :
 
 /** Draws the world and plays the effects the game reports. */
 export class View {
-  readonly sprites = new BubbleSprites();
+  readonly atlas = new Atlas();
   layout!: Layout;
   reducedMotion = false;
   hover: Bubble | undefined;
@@ -78,7 +75,6 @@ export class View {
   setLayout(layout: Layout): void {
     this.layout = layout;
     this.scale = Math.min(this.canvas.width / layout.w, this.canvas.height / WORLD_H);
-    this.sprites.setScale(this.scale);
   }
 
   /** From a pointer position in CSS pixels to world units. */
@@ -199,9 +195,10 @@ export class View {
 
     this.machine.tier = game.tier;
     this.machine.pressure = game.pressure;
-    drawMachine(ctx, L, this.machine);
+    if (!this.atlas.ready()) return; // the sheets are still loading
+    drawMachine(ctx, L, this.machine, this.atlas);
 
-    this.drawSpikes();
+    this.drawSpikes(game.spikes);
     for (const g of game.gadgets) this.drawGadget(game, g, "under");
     this.drawBubbles(game);
     for (const g of game.gadgets) this.drawGadget(game, g, "over");
@@ -239,15 +236,11 @@ export class View {
     for (const b of game.bubbles) {
       if (b.life === "popped") continue;
       const pending = b.life === "pending";
-      const sp = this.sprites.get(b.r, b.colour, b.special, pending ? "scared" : "calm");
-      if (b.special === "ghost") ctx.globalAlpha = 0.72;
-      const bucket = sp.half / 2.05;
-      let k = (b.r / bucket) * (0.25 + 0.75 * b.emerge);
+      let k = b.r * BUBBLE_CELL * (0.25 + 0.75 * b.emerge);
       if (pending) k *= 1.1 + (wob ? Math.sin(this.time * 40 + b.phase) * 0.03 : 0);
       const q = wob * Math.sin(this.time * 2.2 + b.phase) * 0.035;
-      const w = sp.half * 2 * k * (1 + q);
-      const h = sp.half * 2 * k * (1 - q);
-      ctx.drawImage(sp.canvas, b.x - w / 2, b.y - h / 2, w, h);
+      if (b.special === "ghost") ctx.globalAlpha = 0.72;
+      this.atlas.bubble(ctx, b.colour, b.special, pending, b.x, b.y, k * (1 + q), k * (1 - q));
       if (b.special === "ghost") ctx.globalAlpha = 1;
     }
   }
@@ -261,31 +254,11 @@ export class View {
     ctx.beginPath();
     ctx.roundRect(a.x, a.y + a.h - 6, a.w, 10, 5);
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = INK;
     for (const c of game.coins) {
       const r = Math.min(24, 9 + 2.6 * Math.log10(c.value + 1));
-      const metal = c.value >= 1000 ? "#ffd447" : c.value >= 20 ? "#e6e2d3" : "#d99a5b";
-      const squash = c.rest || this.reducedMotion ? 1 : Math.abs(Math.cos(this.time * 9 + c.phase));
+      const squash = c.rest || this.reducedMotion ? 1 : Math.max(0.14, Math.abs(Math.cos(this.time * 9 + c.phase)));
       const y = c.y - r + 4 + (c.rest && !this.reducedMotion ? Math.sin(this.time * 3 + c.phase) * 1.5 : 0);
-      ctx.beginPath();
-      ctx.ellipse(c.x, y, Math.max(2.5, r * squash), r, 0, 0, Math.PI * 2);
-      ctx.fillStyle = metal;
-      ctx.fill();
-      ctx.stroke();
-      if (squash > 0.5) {
-        ctx.beginPath();
-        ctx.ellipse(c.x, y, r * squash * 0.58, r * 0.58, 0, 0, Math.PI * 2);
-        ctx.strokeStyle = shade(metal, 0.62);
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        ctx.fillStyle = "#fffdf2cc";
-        ctx.beginPath();
-        ctx.ellipse(c.x - r * 0.3 * squash, y - r * 0.32, r * 0.16, r * 0.1, -0.6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 3;
-      }
+      this.atlas.draw(ctx, c.value >= 1000 ? "coin-2" : c.value >= 20 ? "coin-1" : "coin-0", c.x, y, { sx: (r / 20) * squash, sy: r / 20 });
     }
   }
 
@@ -308,35 +281,18 @@ export class View {
     ctx.globalAlpha = 1;
   }
 
-  /** The spike wall: whatever reaches it pops. */
-  private drawSpikes(): void {
+  /** The spike wall: whatever reaches it pops.  Its look follows the set of spikes bought. */
+  private drawSpikes(level: number): void {
     const ctx = this.ctx;
     const r = this.layout.spikes;
-    ctx.save();
-    ctx.lineJoin = "round";
-    ctx.fillStyle = "#3a2440";
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.roundRect(r.x + 16, r.y, Math.max(20, r.w), r.h, 8);
-    ctx.fill();
-    ctx.stroke();
-    const n = Math.max(4, Math.round(r.h / 40));
+    const panels = Math.max(1, Math.round(r.h / 126));
+    for (let i = 0; i < panels; i++) this.atlas.stretch(ctx, `wall-${level}`, r.x + 14, r.y + (i * r.h) / panels, 38, r.h / panels);
+    const n = Math.max(4, Math.round(r.h / 42));
     const step = r.h / n;
     for (let i = 0; i < n; i++) {
-      const y = r.y + i * step;
       const jab = this.reducedMotion ? 0 : Math.sin(this.time * 3 + i * 1.7) * 2;
-      ctx.beginPath();
-      ctx.moveTo(r.x + 22, y + 2);
-      ctx.lineTo(r.x - 3 + jab, y + step / 2);
-      ctx.lineTo(r.x + 22, y + step - 2);
-      ctx.closePath();
-      ctx.fillStyle = i % 2 ? "#f4ead0" : "#d9503f";
-      ctx.fill();
-      ctx.lineWidth = 4;
-      ctx.stroke();
+      this.atlas.draw(ctx, `spike-${level}-${i % 2}`, r.x + 14 + jab, r.y + (i + 0.5) * step, { sy: step / 44 });
     }
-    ctx.restore();
   }
 
   private drawGadget(game: Game, g: Gadget, layer: "under" | "over"): void {
@@ -352,26 +308,6 @@ export class View {
     ctx.lineJoin = "round";
     ctx.strokeStyle = INK;
     ctx.lineWidth = 5;
-    const disc = (r: number, fill: string, cx = 0, cy = 0) => {
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fillStyle = fill;
-      ctx.fill();
-      ctx.stroke();
-    };
-    const zone = (r: number, fill: string, edge: string) => {
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fillStyle = fill;
-      ctx.fill();
-      ctx.setLineDash([10, 14]);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = edge;
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 5;
-    };
     if (g.kind === "hoop") {
       this.drawHoop(game, g, layer);
       ctx.restore();
@@ -381,6 +317,7 @@ export class View {
       ctx.restore();
       return;
     }
+    const A = this.atlas;
     switch (g.kind) {
       case "fan": {
         // wind lines the way it blows
@@ -391,185 +328,42 @@ export class View {
         for (let i = -1; i <= 1; i++) {
           const o = ((t * 160 + i * 40) % 120 + 120) % 120;
           ctx.beginPath();
-          ctx.moveTo(44 + o, i * 20);
-          ctx.lineTo(74 + o, i * 20);
+          ctx.moveTo(64 + o, i * 20);
+          ctx.lineTo(94 + o, i * 20);
           ctx.stroke();
         }
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.moveTo(40, -12);
-        ctx.lineTo(56, 0);
-        ctx.lineTo(40, 12);
-        ctx.closePath();
-        ctx.fillStyle = "#fff27a";
-        ctx.fill();
-        ctx.stroke();
+        A.draw(ctx, "fan-arrow", 50, 0);
         ctx.restore();
-        disc(32, "#3f9bb0");
-        ctx.save();
-        ctx.rotate(t * 9);
-        ctx.fillStyle = "#f4ead0";
-        for (let i = 0; i < 3; i++) {
-          ctx.rotate((Math.PI * 2) / 3);
-          ctx.beginPath();
-          ctx.ellipse(13, 0, 13, 7, 0.4, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.lineWidth = 3;
-          ctx.stroke();
-        }
-        ctx.restore();
-        ctx.lineWidth = 4;
-        disc(6, "#d9503f");
+        A.draw(ctx, "fan-body", 0, 0);
+        A.draw(ctx, "fan-blades", 0, 0, { rot: t * 9 });
         break;
       }
-      case "bumper": {
-        const k = 1 + bump * 0.25;
-        ctx.scale(k, k);
-        disc(GADGET.bumperRadius, "#d9503f");
-        ctx.lineWidth = 4;
-        disc(GADGET.bumperRadius * 0.66, "#f4ead0");
-        disc(GADGET.bumperRadius * 0.34, bump > 0 ? "#fff27a" : "#d9503f");
+      case "bumper":
+        A.draw(ctx, bump > 0 ? "bumper-lit" : "bumper", 0, 0, { sx: 1 + bump * 0.25, sy: 1 + bump * 0.25 });
         break;
-      }
-      case "wall": {
-        ctx.rotate(g.angle);
-        const half = GADGET.wallLength / 2;
-        ctx.beginPath();
-        ctx.roundRect(-half, -8, half * 2, 16, 6);
-        ctx.fillStyle = "#b9824a";
-        ctx.fill();
-        ctx.stroke();
-        ctx.lineWidth = 2.5;
-        ctx.strokeStyle = "#7a4f28";
-        ctx.beginPath();
-        ctx.moveTo(-half + 14, -2);
-        ctx.lineTo(half - 30, -2);
-        ctx.moveTo(-half + 40, 3);
-        ctx.lineTo(half - 12, 3);
-        ctx.stroke();
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 3;
-        for (const s of [-1, 1]) disc(3.5, "#f4ead0", s * (half - 9), 0);
+      case "wall":
+        A.draw(ctx, "plank", 0, 0, { rot: g.angle });
         break;
-      }
-      case "vortex": {
-        zone(GADGET.vortexRadius, "#8a6cc91c", "#a877f288");
-        ctx.lineWidth = 5;
-        ctx.strokeStyle = "#c9b8ffaa";
-        for (let arm = 0; arm < 3; arm++) {
-          ctx.beginPath();
-          for (let i = 0; i <= 26; i++) {
-            const f = i / 26;
-            const a = arm * 2.094 + f * 4.2 + t * 1.6;
-            const rr = 10 + f * (GADGET.vortexRadius - 26);
-            ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
-          }
-          ctx.stroke();
-        }
-        ctx.strokeStyle = INK;
-        disc(13, "#a877f2");
+      case "vortex":
+        A.draw(ctx, "zone-vortex", 0, 0);
+        A.draw(ctx, "vortex-swirl", 0, 0, { rot: t * 1.6 });
+        A.draw(ctx, "vortex-core", 0, 0);
         break;
-      }
-      case "lamp": {
-        zone(GADGET.lampRadius, "#ffe45c22", "#ffe45c99");
-        // a little sun
-        ctx.save();
-        ctx.rotate(t * 0.6);
-        for (let i = 0; i < 8; i++) {
-          ctx.rotate(Math.PI / 4);
-          ctx.beginPath();
-          ctx.moveTo(24, 0);
-          ctx.lineTo(34, 0);
-          ctx.lineWidth = 7;
-          ctx.strokeStyle = INK;
-          ctx.stroke();
-          ctx.lineWidth = 3;
-          ctx.strokeStyle = "#ffe45c";
-          ctx.stroke();
-        }
-        ctx.restore();
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 5;
-        disc(18, "#ffe45c");
+      case "lamp":
+        A.draw(ctx, "zone-lamp", 0, 0);
+        A.draw(ctx, "lamp-sun", 0, 0, { rot: Math.sin(t * 1.4) * 0.18 });
         break;
-      }
-      case "freezer": {
-        zone(GADGET.freezerRadius, "#bfe9ff22", "#bfe9ffaa");
-        ctx.lineWidth = 8;
-        for (const pass of [INK, "#e8f8ff"]) {
-          ctx.strokeStyle = pass;
-          ctx.lineWidth = pass === INK ? 9 : 4;
-          for (let i = 0; i < 3; i++) {
-            const a = (i * Math.PI) / 3;
-            ctx.beginPath();
-            ctx.moveTo(Math.cos(a) * -24, Math.sin(a) * -24);
-            ctx.lineTo(Math.cos(a) * 24, Math.sin(a) * 24);
-            ctx.stroke();
-          }
-        }
+      case "freezer":
+        A.draw(ctx, "zone-freezer", 0, 0);
+        A.draw(ctx, "flake", 0, 0, { rot: t * 0.4 });
         break;
-      }
-      case "cactus": {
-        const R = GADGET.cactusRadius;
-        ctx.lineWidth = 3;
-        for (let i = 0; i < 10; i++) {
-          const a = (i * Math.PI) / 5 + 0.2;
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(a) * (R - 6), Math.sin(a) * (R - 6));
-          ctx.lineTo(Math.cos(a) * (R + 9), Math.sin(a) * (R + 9));
-          ctx.stroke();
-        }
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.roundRect(-R * 0.62, -R, R * 1.24, R * 2, R * 0.6);
-        ctx.fillStyle = "#4fae7a";
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = INK;
-        for (const s of [-1, 1]) {
-          ctx.beginPath();
-          ctx.ellipse(s * 6, -5, 2.6, 4, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(-6, 6);
-        ctx.lineTo(6, 6);
-        ctx.stroke();
-        ctx.lineWidth = 4;
-        disc(5, "#ff6a9c", 3, -R - 1);
+      case "cactus":
+        A.draw(ctx, "cactus", 0, 0);
         break;
-      }
       case "portal": {
-        const ring = (colour: string, label: string) => {
-          ctx.beginPath();
-          ctx.ellipse(0, 0, GADGET.portalRadius * 0.62, GADGET.portalRadius, 0, 0, Math.PI * 2);
-          ctx.fillStyle = "#0d0d1f";
-          ctx.fill();
-          ctx.lineWidth = 13;
-          ctx.strokeStyle = INK;
-          ctx.stroke();
-          ctx.lineWidth = 6;
-          ctx.strokeStyle = colour;
-          ctx.stroke();
-          ctx.save();
-          ctx.rotate(t * 2.2);
-          ctx.lineWidth = 2.5;
-          ctx.strokeStyle = colour + "aa";
-          ctx.beginPath();
-          ctx.ellipse(0, 0, 9, 17, 0, 0, Math.PI * 1.3);
-          ctx.stroke();
-          ctx.restore();
-          ctx.font = '15px Bangers, "Arial Black", sans-serif';
-          ctx.textAlign = "center";
-          ctx.fillStyle = colour;
-          ctx.fillText(label, 0, GADGET.portalRadius + 22);
-        };
-        ring("#3fc4ee", "IN");
+        A.draw(ctx, "portal-in", 0, 0);
         const q = game.gadgetPos(g, true);
-        ctx.translate(q.x - x, q.y - y);
-        ring("#ffab3d", "OUT");
+        A.draw(ctx, "portal-out", q.x - x, q.y - y);
         break;
       }
       default:
@@ -581,60 +375,21 @@ export class View {
   /** A hoop stands upright across the breeze; ctx is already at its middle. */
   private drawHoop(game: Game, h: Gadget, half: "under" | "over"): void {
     const ctx = this.ctx;
-    const ry = GADGET.hoopRadius;
-    const rx = ry * 0.3;
-    const colour = h.hoop === "paint" ? COLOUR_HEX[h.colour] : HOOP_COLOUR[h.hoop ?? "paint"];
-    ctx.globalAlpha = h.charges <= 0 ? 0.5 : 1;
-    const arc = (from: number, to: number, width: number, style: string | CanvasGradient, dash?: number[]) => {
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rx, ry, 0, from, to);
-      ctx.lineWidth = width;
-      ctx.strokeStyle = style;
-      ctx.setLineDash(dash ?? []);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    };
-    let paint: string | CanvasGradient = colour;
-    if (h.hoop === "rainbow") {
-      const g = ctx.createLinearGradient(0, -ry, 0, ry);
-      RAINBOW_HEX.forEach((c, i) => g.addColorStop(i / (RAINBOW_HEX.length - 1), c));
-      paint = g;
-    }
+    const A = this.atlas;
+    const key = h.hoop === "paint" ? `paint-${h.colour}` : h.hoop ?? "pump";
+    const alpha = h.charges <= 0 ? 0.5 : 1;
     if (half === "under") {
-      // the far side of the ring
-      arc(-Math.PI / 2, Math.PI / 2, 14, INK);
-      arc(-Math.PI / 2, Math.PI / 2, 7, h.hoop === "rainbow" ? paint : shade(colour, 0.72));
+      A.draw(ctx, `hoop-${key}-back`, 0, 0, { alpha }); // the far side of the ring
       return;
     }
-    arc(Math.PI / 2, Math.PI * 1.5, 16, INK);
-    arc(Math.PI / 2, Math.PI * 1.5, 9, paint);
-    arc(Math.PI / 2 + 0.12, Math.PI * 1.5 - 0.12, 9, "#fffdf2", [10, 24]);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = INK;
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.arc(0, s * ry, 8, 0, Math.PI * 2);
-      ctx.fillStyle = h.hoop === "rainbow" ? "#fffdf2" : colour;
-      ctx.fill();
-      ctx.stroke();
-    }
+    A.draw(ctx, `hoop-${key}-front`, 0, 0, { alpha });
+    const ry = GADGET.hoopRadius;
     const total = game.hoopCharges(h);
     const gap = Math.min(14, 90 / total);
-    for (let i = 0; i < total; i++) {
-      ctx.beginPath();
-      ctx.arc((i - (total - 1) / 2) * gap, ry + 22, 4.5, 0, Math.PI * 2);
-      ctx.fillStyle = i < h.charges ? "#fff27a" : "#3a3560";
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
+    for (let i = 0; i < total; i++) A.draw(ctx, i < h.charges ? "pip-on" : "pip-off", (i - (total - 1) / 2) * gap, ry + 22);
     // what it turns bubbles into
     const to = HOOP_GIVES[h.hoop ?? "paint"];
-    if (to) {
-      const sp = this.sprites.get(13, h.hoop === "rainbow" ? RAINBOW : 3, to, "calm");
-      const size = sp.half * 2 * (13 / (sp.half / 2.05));
-      ctx.drawImage(sp.canvas, -size / 2, -ry - 20 - size / 2, size, size);
-    }
+    if (to) A.bubble(ctx, h.hoop === "rainbow" ? RAINBOW : 3, to, false, 0, -ry - 22, 13 * BUBBLE_CELL, 13 * BUBBLE_CELL);
   }
 
   private drawLlama(game: Game): void {
@@ -784,7 +539,7 @@ export class View {
     const chain = game.combo.chain;
     const size = Math.min(150, 54 + chain * 0.9) * (1 + this.comboPulse * 0.35);
     ctx.save();
-    ctx.translate(a.x + a.w / 2, a.y + 78 + size * 0.5);
+    ctx.translate(a.x + a.w / 2, a.y + 112 + size * 0.5);
     ctx.rotate(-0.05);
     ctx.font = `${size}px Bangers, "Arial Black", sans-serif`;
     ctx.textAlign = "center";

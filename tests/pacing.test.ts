@@ -44,7 +44,8 @@ function play(seed: number, minutes: number) {
         g.buyTier();
         lay();
         tierAt[g.tier] = g.time / 60;
-      } else if (cheap && g.buy(cheap.id)) continue;
+      } else if (g.nextSpikeCost() !== null && (!cheap || g.nextSpikeCost()! <= g.cost(cheap) * 2) && g.buySpikes()) continue;
+      else if (cheap && g.buy(cheap.id)) continue;
       else break;
     }
     if (doneAt < 0 && g.collected() === UNLOCK_TOTAL && UNLOCKS.every((u) => g.level(u.id) === u.max)) doneAt = g.time / 60;

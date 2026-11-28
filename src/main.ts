@@ -328,7 +328,7 @@ function frame(now: number): void {
   frames++;
   worst = Math.max(worst, dt * 1000);
   if (now - fpsAt >= 1000) {
-    if (debug) debug.textContent = `${frames} fps · worst ${worst.toFixed(1)} ms · ${game.bubbles.length} bubbles · ${view.sprites.size()} sprites`;
+    if (debug) debug.textContent = `${frames} fps · worst ${worst.toFixed(1)} ms · ${game.bubbles.length} bubbles`;
     (window as unknown as Record<string, unknown>).popfinityFps = { fps: frames, worst };
     frames = 0;
     worst = 0;

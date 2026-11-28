@@ -2,7 +2,7 @@
 
 An incremental bubble-popping game. A llama in a bowler hat blows bubbles in from the left; a breeze carries them to a spike wall on the right, which always pops them. The longer a bubble lives, the more it pays, so you lay out fans, planks, whirlpools, portals and hoops to send bubbles the long way round, and spend pins to set off chains of your own.
 
-Hand-drawn rubber-hose cartoon look. The llama and the style sheet are drawn with [klad](https://github.com/klad-app/klad); bubbles, hoops and the machine are drawn in code to match.
+Hand-drawn rubber-hose cartoon look, drawn with [klad](https://github.com/klad-app/klad): the llama, every bubble shape in every colour, coins, spikes, gadgets, hoops and the machine come from klad drawings in `art/`. The game's own code paints only effects (waves, bursts, bolts, glows, score numbers) and the plain backdrop.
 
 ## Run it
 
@@ -26,8 +26,9 @@ Add `?debug` to the address for a frame-rate readout.
 - **Gadgets.** Fan, bumper, plank, cactus, whirlpool, sun lamp, cold patch, portal. Drag them anywhere; tap a fan or plank to turn it. The machine sets how many can be out at once; the rest are put away in the shop.
 - **Hoops.** Twelve of them, upright across the breeze. A bubble that flies through is changed while the hoop has charges; charges refill each time you blow. Tap the paint hoop to change its colour.
 - **Power bubbles** have the shape of their power: gem (x15), star (x4), bomb (bigger wave), bolt (jumps to three), heart (ripens what is in reach), twin (pops into two), alarm clock (ripens three times as fast), horseshoe magnet (drags its colour along), ghost (passes the wall once), and the striped rainbow (pops every colour).
+- **Spikes.** The spike wall is upgraded like the machine: wooden stakes, iron spikes, saw teeth, golden spikes, diamond spikes. Each set pays more for every bubble the wall pops (x1, x1.5, x2.5, x4, x6) and needs the machine one step below it.
 - **Pressure.** Low pressure blows fewer, larger bubbles; high pressure more, smaller ones.
-- **Shop.** Five machines to buy and 45 other things: 10 bubble types, 11 gadgets, 12 hoops and 12 boosts. 50 unlockables in all; the count is in the top bar.
+- **Shop.** Five machines, four sets of spikes and 44 other things: 10 bubble types, 11 gadgets, 12 hoops and 11 boosts. 53 unlockables in all; the count is in the top bar.
 - **Tutorial.** A new player starts in a practice round of nine steps, in a sandbox that is never saved. Any step can be skipped, and Settings has **Play tutorial** to run it again.
 - **Keys.** Arrow keys choose a bubble, Enter or Space pops it, B blows, C collects coins, S opens the shop, M mutes.
 
@@ -52,22 +53,23 @@ src/audio/        sample loading, shuffle bag, voice cap, mixer
 src/ui/           HUD, controls, shop, settings
 src/persistence/  save format and repair
 tests/            rule tests, the tutorial run-through and the pacing bot
-art/              klad generators and drawings (art/build.sh rebuilds them)
-public/           pop samples, the llama's sprites, the font
+art/              klad generators and drawings: kit.py (brush helpers), sprites.py (the game's sheets),
+                  style_test.py (style sheet and llama); art/build.sh rebuilds everything
+public/           pop samples, the sprite sheets klad exported, the font
 ```
 
 ## Status against the specification
 
 The game has moved on from the specification's "pop one, watch the cascade" loop to a flow game: bubbles cross the arena, the right wall always pops them, and age is value. Kept from the specification: strict colour waves, six machines with their nozzles, pressure, precision, lightning, bombs, bonus, gold, rainbow, echo, magnetism, tank capacity, frenzy, recorded pops with a shuffle bag and limiter, save and reset, keyboard and touch, reduced motion, tab pause.
 
-Not done: giantism, prism, contagion, compression, compound rewards, last stand, rainbow catalyst, drawn (rather than coded) machine and gadget art, more llama poses.
+Not done: giantism, prism, contagion, compression, compound rewards, last stand, rainbow catalyst, more llama poses, moving parts on the machine (its gauge and wheels are now still drawings).
 
 ## Balance decisions
 
 - **Ripening.** A bubble is worth 1 + 0.25 x its age in seconds, up to x12 (x42 with Patience). A plain crossing takes about nine seconds.
 - **Every loop ends.** The breeze grows 4% stronger per second a bubble has lived; a bubble gets nine seconds of whirlpool and two portal trips in its life; at 70 seconds it pops where it is.
 - **Pins** (three, one back every 2.5 seconds) keep the player's own pops a choice: the wall does the bulk of the popping.
-- **Prices** rise with the machine a thing arrives with (x1.5, x4, x14, x35, x90, x200 on the base price), and levels cost x2.1 each. Machines cost 60, 2,500, 60,000, 500,000 and 6,000,000.
+- **Prices** rise with the machine a thing arrives with (x1.5, x4, x14, x35, x90, x200 on the base price), and levels cost x2.1 each. Machines cost 60, 2,500, 60,000, 500,000 and 6,000,000; spikes 300, 25,000, 700,000 and 15,000,000.
 - **Pacing.** A bot that blows whenever it can, sweeps up coins twice a second, pins the best cluster, buys the cheapest thing and never moves a gadget reaches the machines at about 1, 3, 10, 25 and 61 minutes in three runs out of five. In the other two its gadgets happen to land in bad spots and it takes about twice as long from the fourth machine on: where gadgets stand matters that much. A player who builds paths earns more per bubble; a player who idles earns nothing. First pass: not tuned with people.
 - **Colour runs.** Each nozzle blows runs of two to four bubbles of one colour that fly together, so a batch has groups to aim at.
 - **Hoops** have charges per batch so one hoop cannot convert a whole late batch.

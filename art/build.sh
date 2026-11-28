@@ -15,3 +15,14 @@ for pose in idle blow; do
   python3 style_test.py "llama-$pose" 2>"llama-$pose.meta.json" | klad apply "llama-$pose.klad" >/dev/null 2>&1
   klad export "llama-$pose.klad" -o "../public/sprites/llama-$pose.png"
 done
+
+# Everything else the game draws: the bubble atlas, and one sheet of coins, spikes, gadgets, hoops and machine parts.
+# sprites.py needs shapely (pip install shapely).
+rm -rf bubbles.klad things.klad
+klad new bubbles.klad --width 3168 --height 2640 >/dev/null
+python3 sprites.py bubbles | klad apply bubbles.klad >/dev/null 2>&1
+klad export bubbles.klad -o ../public/sprites/bubbles.png
+read -r tw th < <(python3 sprites.py size)
+klad new things.klad --width "$tw" --height "$th" >/dev/null
+python3 sprites.py things ../src/rendering/sprites.json | klad apply things.klad >/dev/null 2>&1
+klad export things.klad -o ../public/sprites/things.png

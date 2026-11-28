@@ -1,5 +1,5 @@
 import {
-  BUBBLE, COIN, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, REWARD, TANK_PER_LEVEL, TIERS,
+  BUBBLE, COIN, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, REWARD, SPIKES, TANK_PER_LEVEL, TIERS,
   UNLOCKS, WAVE, type HoopType, type Special, type Unlock,
 } from "../config/balance";
 import { Rng } from "./rng";
@@ -27,6 +27,8 @@ export class Game {
   coins: Coin[] = [];
   wallet = 0;
   tier = 0;
+  /** Which set of spikes the wall has. */
+  spikes = 0;
   /** Level of every unlock bought, by id. */
   unlocks: Record<string, number> = {};
   pressure = PRESSURE.default;
@@ -695,7 +697,7 @@ export class Game {
     const ripe = this.ripeness(b.age);
     let points = base * mult * ripe;
     if (cause === "manual") points *= 1 + this.level("precision");
-    if (cause === "wall") points *= 1 + FLOW.wallBonusPerLevel * this.level("wallbonus");
+    if (cause === "wall") points *= SPIKES[this.spikes].pay;
     if (c.frenzy) points *= REWARD.frenzyMultiplier;
     points = Math.max(1, Math.round(points));
     c.points += points;
@@ -831,8 +833,22 @@ export class Game {
   }
 
   /** How many of the 50 unlockables are owned. */
+  /** What the next set of spikes costs; null at the top or while the machine is too small for it. */
+  nextSpikeCost(): number | null {
+    const next = SPIKES[this.spikes + 1];
+    return next && next.tier <= this.tier ? next.cost : null;
+  }
+
+  buySpikes(): boolean {
+    const cost = this.nextSpikeCost();
+    if (cost === null || this.wallet < cost) return false;
+    this.wallet -= cost;
+    this.spikes++;
+    return true;
+  }
+
   collected(): number {
-    return this.tier + UNLOCKS.filter((u) => this.level(u.id) > 0).length;
+    return this.tier + this.spikes + UNLOCKS.filter((u) => this.level(u.id) > 0).length;
   }
 
   // ------------------------------------------------------------ coins
@@ -918,7 +934,7 @@ export class Game {
 
   save(extra: Pick<SaveData, "settings" | "tutorialDone">): SaveData {
     return {
-      v: 2, wallet: this.wallet, loose: this.loose(), tier: this.tier, unlocks: { ...this.unlocks },
+      v: 2, wallet: this.wallet, loose: this.loose(), tier: this.tier, spikes: this.spikes, unlocks: { ...this.unlocks },
       gadgets: this.gadgets.map(({ unlock, fx, fy, fx2, fy2, angle, colour, stowed }) => ({ unlock, fx, fy, fx2, fy2, angle, colour, stowed })),
       pressure: this.pressure, heat: this.heat, frenzyArmed: this.frenzyArmed, stats: { ...this.stats }, ...extra,
     };
@@ -935,6 +951,7 @@ export class Game {
       this.coins.push({ x: this.arena.x + this.arena.w * (0.2 + (0.6 * (i + 0.5)) / piles), y: this.floor(), vx: 0, vy: 0, value, rest: true, phase: i });
     }
     this.tier = clamp(d.tier, 0, TIERS.length - 1);
+    this.spikes = clamp(d.spikes, 0, SPIKES.length - 1);
     this.unlocks = {};
     for (const u of UNLOCKS) {
       const l = clamp(Math.floor(d.unlocks[u.id] ?? 0), 0, u.max);

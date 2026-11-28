@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FLOW, GADGET, RAINBOW, TIERS, UNLOCKS, UNLOCK_TOTAL, WAVE, type Special } from "../src/config/balance";
+import { FLOW, GADGET, RAINBOW, SPIKES, TIERS, UNLOCKS, UNLOCK_TOTAL, WAVE, type Special } from "../src/config/balance";
 import { Game } from "../src/game/game";
 import { ShuffleBag, Rng } from "../src/game/rng";
 import type { Bubble, Fx } from "../src/game/types";
@@ -235,6 +235,7 @@ describe("chains", () => {
     g.tier = 5;
     g.wallet = 1e15;
     for (const u of UNLOCKS) while (g.buy(u.id)) { /* to the top */ }
+    while (g.buySpikes()) { /* to the top */ }
     g.setPressure(1);
     let blown = 0;
     for (let i = 0; i < 4; i++) {
@@ -368,9 +369,49 @@ describe("the machine", () => {
   });
 });
 
+describe("the spike wall", () => {
+  it("is bought a set at a time, each needing its machine, and pays more per wall pop", () => {
+    const g = empty();
+    g.wallet = 1e12;
+    expect(g.buySpikes()).toBe(false); // iron needs the second machine
+    for (let level = 1; level < SPIKES.length; level++) {
+      g.tier = SPIKES[level].tier;
+      g.wallet = SPIKES[level].cost - 1;
+      expect(g.buySpikes()).toBe(false);
+      g.wallet = SPIKES[level].cost;
+      expect(g.buySpikes()).toBe(true);
+      expect(g.spikes).toBe(level);
+    }
+    g.wallet = 1e12;
+    expect(g.buySpikes()).toBe(false);
+
+    const plain = empty();
+    put(plain, 1200, 300, 0, "bonus");
+    const a = pops(run(plain, 20))[0];
+    const sharp = empty();
+    sharp.spikes = 4;
+    put(sharp, 1200, 300, 0, "bonus");
+    const b = pops(run(sharp, 20))[0];
+    expect(b.points / a.points).toBeCloseTo(SPIKES[4].pay, 0);
+  });
+
+  it("does not raise what the player's own pops pay, and is kept in the save", () => {
+    const g = empty();
+    g.spikes = 3;
+    put(g, 300, 300, 0);
+    g.click(300, 300);
+    expect(pops(run(g, 0.5))[0].points).toBe(1);
+    const data = parseSave(JSON.stringify(g.save({ settings: DEFAULT_SETTINGS, tutorialDone: true })))!;
+    const g2 = empty();
+    g2.load(data);
+    expect(g2.spikes).toBe(3);
+    expect(g2.collected()).toBe(3);
+  });
+});
+
 describe("unlockables", () => {
-  it("there are fifty, with nine shaped bubble types and the rainbow", () => {
-    expect(UNLOCK_TOTAL).toBe(50);
+  it("there are fifty-three, with nine shaped bubble types and the rainbow", () => {
+    expect(UNLOCK_TOTAL).toBe(53);
     expect(new Set(UNLOCKS.map((u) => u.id)).size).toBe(UNLOCKS.length);
     expect(UNLOCKS.filter((u) => u.group === "types").length).toBe(10);
   });

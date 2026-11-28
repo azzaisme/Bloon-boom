@@ -127,6 +127,7 @@ export interface SaveData {
   /** Coins left lying on the floor. */
   loose: number;
   tier: number;
+  spikes: number;
   unlocks: Record<string, number>;
   gadgets: Array<Pick<Gadget, "unlock" | "fx" | "fy" | "fx2" | "fy2" | "angle" | "colour" | "stowed">>;
   pressure: number;

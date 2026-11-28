@@ -1,4 +1,4 @@
-import { TIERS, UNLOCKS, UNLOCK_TOTAL, type UnlockGroup } from "../config/balance";
+import { SPIKES, TIERS, UNLOCKS, UNLOCK_TOTAL, type UnlockGroup } from "../config/balance";
 import type { Game } from "../game/game";
 import type { CascadeResult, Settings } from "../game/types";
 
@@ -110,6 +110,8 @@ export class Ui {
     this.shopKey = "";
     if (act === "tier") {
       if (g.buyTier()) this.hooks.onBought("tier");
+    } else if (act === "spikes") {
+      if (g.buySpikes()) this.hooks.onBought("unlock");
     } else if (act === "buy") {
       if (g.buy(id)) this.hooks.onBought("unlock");
     } else if (act === "stow") {
@@ -196,7 +198,7 @@ export class Ui {
 
   private renderShop(): void {
     const g = this.game;
-    const key = [this.tab, g.wallet, g.tier, g.placed(), ...UNLOCKS.map((u) => g.level(u.id)), ...g.gadgets.map((o) => (o.stowed ? 1 : 0))].join("|");
+    const key = [this.tab, g.wallet, g.tier, g.spikes, g.placed(), ...UNLOCKS.map((u) => g.level(u.id)), ...g.gadgets.map((o) => (o.stowed ? 1 : 0))].join("|");
     if (key === this.shopKey) return;
     this.shopKey = key;
     document.querySelectorAll<HTMLButtonElement>(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === this.tab)));
@@ -212,6 +214,15 @@ export class Ui {
       out.push(next
         ? item(next.name, `machine ${g.tier + 2} of ${TIERS.length}`, `Holds ${next.capacity} bubbles (now ${TIERS[g.tier].capacity}), ${next.nozzles} nozzles (now ${TIERS[g.tier].nozzles}), ${next.slots} gadgets out at once (now ${TIERS[g.tier].slots}). Opens new things in every tab.`, buyButton(next.cost, "tier", ""))
         : item(TIERS[g.tier].name, "top machine", "The machine is complete.", `<button class="btn small" disabled>Max</button>`));
+      const spike = SPIKES[g.spikes + 1];
+      const have = SPIKES[g.spikes];
+      if (!spike) out.push(item(have.name, "top spikes", `The wall pays ×${have.pay} for every bubble it pops.`, `<button class="btn small" disabled>Max</button>`));
+      else {
+        const cost = g.nextSpikeCost();
+        out.push(item(spike.name, `spikes ${g.spikes + 2} of ${SPIKES.length}`,
+          `The spike wall pays ×${spike.pay} for every bubble it pops (now ×${have.pay}, ${have.name.toLowerCase()}).${cost === null ? ` Needs the ${TIERS[spike.tier].name}.` : ""}`,
+          cost === null ? `<button class="btn small" disabled>Locked</button>` : buyButton(cost, "spikes", ""), cost === null ? "locked-item" : ""));
+      }
       out.push(`<p class="note">Unlocked ${g.collected()} of ${UNLOCK_TOTAL}. Best single bubble: ${fmt(g.stats.bestBubble)} points.</p>`);
     } else {
       const notes: Record<UnlockGroup, string> = {

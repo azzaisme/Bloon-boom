@@ -51,6 +51,7 @@ export function parseSave(raw: string | null): SaveData | null {
     wallet: Math.floor(num(d.wallet, 0)),
     loose: old ? 0 : Math.floor(num(d.loose, 0)),
     tier: Math.floor(num(d.tier, 0, 0, 5)),
+    spikes: old ? 0 : Math.floor(num(d.spikes, 0, 0, 4)),
     unlocks,
     gadgets,
     pressure: num(d.pressure, 0.5, 0, 1),

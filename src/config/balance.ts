@@ -24,6 +24,24 @@ export const TIERS: MachineTier[] = [
   { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 6000000, slots: 12 },
 ];
 
+export interface SpikeLevel {
+  name: string;
+  /** What a bubble popped by the wall pays, times this. */
+  pay: number;
+  cost: number;
+  /** Machine tier it can be bought from. */
+  tier: number;
+}
+
+/** The spike wall is upgraded like the machine: each set of spikes pays more per bubble it pops. */
+export const SPIKES: SpikeLevel[] = [
+  { name: "Wooden stakes", pay: 1, cost: 0, tier: 0 },
+  { name: "Iron spikes", pay: 1.5, cost: 300, tier: 1 },
+  { name: "Saw teeth", pay: 2.5, cost: 25000, tier: 2 },
+  { name: "Golden spikes", pay: 4, cost: 700000, tier: 3 },
+  { name: "Diamond spikes", pay: 6, cost: 15000000, tier: 4 },
+];
+
 export const PRESSURE = {
   default: 0.5,
   /** Share of capacity blown at pressure 0 and 1. */
@@ -62,7 +80,6 @@ export const FLOW = {
   pins: 3,
   pinSeconds: 2.5,
   breezePerLevel: 0.12,
-  wallBonusPerLevel: 0.5,
   luckyPerLevel: 0.25,
 };
 
@@ -180,7 +197,7 @@ const boost = (id: string, name: string, cost: number, tier: number, max: number
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-/** The 45 things to unlock besides the five machine tiers: 50 in all. */
+/** The 44 things to unlock besides the five machines and four sets of spikes: 53 in all. */
 export const UNLOCKS: Unlock[] = [
   // bubble types: each takes the shape of its power
   type("gold", "Gem bubble", 40, 0, "Cut like a gem. Pays ×15."),
@@ -231,12 +248,11 @@ export const UNLOCKS: Unlock[] = [
   boost("echo", "Echo", 600, 2, 3, (l) => `Each pop sends a second, delayed wave at ${pct(WAVE.echoReach[l + 1])} reach`),
   boost("magnetism", "Magnetism", 500, 2, 3, (l) => `Matching colours drift together (strength ${l + 1})`),
   boost("breeze", "Gentle breeze", 800, 2, 3, (l) => `The breeze is ${pct(FLOW.breezePerLevel * (l + 1))} slower, so bubbles live longer`),
-  boost("wallbonus", "Sharp spikes", 1000, 2, 3, (l) => `Bubbles that reach the spike wall pay +${pct(FLOW.wallBonusPerLevel * (l + 1))}`),
   boost("patience", "Patience", 5000, 3, 5, (l) => `A bubble can ripen to ×${FLOW.ripeCap + FLOW.ripeCapPerLevel * (l + 1)}`),
   boost("lucky", "Lucky soap", 4000, 3, 5, (l) => `Special bubbles are ${pct(FLOW.luckyPerLevel * (l + 1))} more common`),
 ];
 
-export const UNLOCK_TOTAL = UNLOCKS.length + TIERS.length - 1;
+export const UNLOCK_TOTAL = UNLOCKS.length + TIERS.length - 1 + SPIKES.length - 1;
 
 export const PRICE = { levelScale: 2.1, hoopScale: 1.9 };
 

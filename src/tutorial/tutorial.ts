@@ -59,7 +59,7 @@ export const TUTOR_STEPS: TutorStep[] = [
     done: (_g, s) => s.hoop,
   },
   {
-    text: "That is all of it. Power bubbles are shaped like what they do, the older the bubble the bigger its coin, and there are 50 things to unlock. Fans, planks, whirlpools and portals make the paths; long lives make the points.",
+    text: "That is all of it. Power bubbles are shaped like what they do, the older the bubble the bigger its coin, and there are 53 things to unlock. Fans, planks, whirlpools and portals make the paths; long lives make the points.",
     done: () => false,
   },
 ];

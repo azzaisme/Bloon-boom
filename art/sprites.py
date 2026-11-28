@@ -1,0 +1,537 @@
+#!/usr/bin/env python3
+"""Popfinity's game sprites, drawn with klad: every bubble, coin, spike, gadget, hoop and machine part.
+
+  python3 sprites.py bubbles            ops for the bubble atlas, to stdout
+  python3 sprites.py things <meta.json> ops for everything else; writes where each sprite sits
+
+Bubble atlas: one cell per colour, mood and power.  Column = colour * 2 + (1 if scared), row = power.
+Needs shapely for the shading (pip install shapely).  Build with art/build.sh.
+"""
+import json
+import math
+import sys
+
+from shapely.affinity import rotate as sh_rotate
+from shapely.affinity import translate as sh_translate
+from shapely.geometry import Point, Polygon
+from shapely.geometry import box as sh_box
+
+from kit import INK, OUT, RAINBOW, T, blob, bubble_face, emit, fill, ink, oval, rng, shade, spline, star_pts
+
+COLOURS = ["#3fc4ee", "#5fd98a", "#a877f2", "#ffab3d", "#ff6a9c"]
+POWERS = ["normal", "gold", "bonus", "bomb", "lightning", "heart", "ghost", "clock", "magnet", "twin"]
+CELL, R = 264, 62
+
+
+# ------------------------------------------------------------------ geometry
+
+def dens(pts, per=7):
+    """Straight edges cut into short steps, so the brush has something to wobble along."""
+    out = []
+    n = len(pts)
+    for i in range(n):
+        a, b = pts[i], pts[(i + 1) % n]
+        for k in range(per):
+            out.append((a[0] + (b[0] - a[0]) * k / per, a[1] + (b[1] - a[1]) * k / per))
+    return out
+
+
+def cubic(p0, p1, p2, p3, n=12):
+    out = []
+    for k in range(n):
+        t = k / n
+        u = 1 - t
+        out.append(tuple(u ** 3 * p0[a] + 3 * u * u * t * p1[a] + 3 * u * t * t * p2[a] + t ** 3 * p3[a] for a in (0, 1)))
+    return out
+
+
+def quad(p0, p1, p2, n=8):
+    return cubic(p0, tuple(p0[a] + 2 / 3 * (p1[a] - p0[a]) for a in (0, 1)),
+                 tuple(p2[a] + 2 / 3 * (p1[a] - p2[a]) for a in (0, 1)), p2, n)
+
+
+def arc(cx, cy, r, a0, a1, n=16, ry=None):
+    ry = r if ry is None else ry
+    return [(cx + r * math.cos(a0 + (a1 - a0) * k / n), cy + ry * math.sin(a0 + (a1 - a0) * k / n)) for k in range(n + 1)]
+
+
+def clockwise(pts):
+    """Outlines run clockwise on screen, which is what the brush's weighting expects."""
+    area = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))
+    return pts if area > 0 else pts[::-1]
+
+
+def rrect(x, y, w, h, r, per=5):
+    pts = []
+    for cx, cy, a0 in ((x + w - r, y + r, -math.pi / 2), (x + w - r, y + h - r, 0), (x + r, y + h - r, math.pi / 2),
+                       (x + r, y + r, math.pi)):
+        pts += arc(cx, cy, r, a0, a0 + math.pi / 2, per)
+    return dens(pts, 3)
+
+
+def polys(geom):
+    """The outer rings of whatever shapely returned."""
+    if geom.is_empty:
+        return []
+    parts = getattr(geom, "geoms", [geom])
+    return [list(p.exterior.coords)[:-1] for p in parts if p.geom_type == "Polygon" and p.area > 1]
+
+
+def scaled(pts, r):
+    return [(x * r, y * r) for x, y in pts]
+
+
+def outline(power, r):
+    if power == "gold":
+        pts = dens(scaled([(-0.62, -1.0), (0.62, -1.0), (1.12, -0.38), (0, 1.14), (-1.12, -0.38)], r))
+    elif power == "bonus":
+        pts = dens(scaled([((1.34 if i % 2 == 0 else 0.74) * math.cos(-math.pi / 2 + i * math.pi / 5),
+                            (1.34 if i % 2 == 0 else 0.74) * math.sin(-math.pi / 2 + i * math.pi / 5) + 0.08)
+                           for i in range(10)], r), 5)
+    elif power == "bomb":
+        pts = oval(0, 0.08 * r, r, r, 44, wobble=0.015)
+    elif power == "lightning":
+        pts = dens(scaled([(0.28, -1.4), (0.78, -1.4), (0.22, -0.34), (0.9, -0.34), (-0.5, 1.4), (-0.2, 0.14),
+                           (-0.86, 0.14)], r), 6)
+    elif power == "heart":
+        p = lambda x, y: (x * r, y * r)
+        pts = (cubic(p(0, 1.12), p(-0.5, 0.7), p(-1.25, 0.2), p(-1.2, -0.4))
+               + cubic(p(-1.2, -0.4), p(-1.16, -1.02), p(-0.36, -1.2), p(0, -0.56))
+               + cubic(p(0, -0.56), p(0.36, -1.2), p(1.16, -1.02), p(1.2, -0.4))
+               + cubic(p(1.2, -0.4), p(1.25, 0.2), p(0.5, 0.7), p(0, 1.12)))
+    elif power == "ghost":
+        p = lambda x, y: (x * r, y * r)
+        pts = (dens([p(-0.95, 1.0), p(-0.95, -0.2)], 6)[:6]
+               + cubic(p(-0.95, -0.2), p(-0.95, -1.45), p(0.95, -1.45), p(0.95, -0.2), 20)
+               + dens([p(0.95, -0.2), p(0.95, 1.0)], 6)[:6]
+               + quad(p(0.95, 1.0), p(0.72, 0.6), p(0.48, 1.0)) + quad(p(0.48, 1.0), p(0.24, 1.4), p(0, 1.0))
+               + quad(p(0, 1.0), p(-0.24, 0.6), p(-0.48, 1.0)) + quad(p(-0.48, 1.0), p(-0.72, 1.4), p(-0.95, 1.0)))
+    elif power == "magnet":
+        o, i = 1.12 * r, 0.42 * r
+        pts = (dens([(-o, 1.1 * r), (-o, -0.1 * r)], 6)[:6] + arc(0, -0.1 * r, o, math.pi, 2 * math.pi, 22)
+               + dens([(o, -0.1 * r), (o, 1.1 * r)], 6)[:6] + dens([(o, 1.1 * r), (i, 1.1 * r)], 4)[:4]
+               + dens([(i, 1.1 * r), (i, -0.1 * r)], 6)[:6] + arc(0, -0.1 * r, i, 0, -math.pi, 12)
+               + dens([(-i, -0.1 * r), (-i, 1.1 * r)], 6)[:6] + dens([(-i, 1.1 * r), (-o, 1.1 * r)], 4)[:4])
+    elif power == "twin":
+        u = Point(-0.5 * r, 0).buffer(0.74 * r, 24).union(Point(0.5 * r, 0).buffer(0.74 * r, 24))
+        pts = list(u.exterior.coords)[:-1]
+    elif power == "clock":
+        pts = oval(0, 0.1 * r, 0.96 * r, 0.96 * r, 44, wobble=0.012)
+    else:
+        pts = oval(0, 0, r, r, 44, wobble=0.022)
+    return clockwise(pts)
+
+
+FACE = {"normal": (0, 0, 1), "gold": (0, -0.2, 0.82), "bonus": (0, 0.05, 0.72), "bomb": (0, 0.08, 0.95),
+        "lightning": (0.02, -0.08, 0.5), "heart": (0, -0.12, 0.85), "ghost": (0, -0.2, 0.9), "clock": (0, 0.1, 0.8),
+        "magnet": (0, -0.62, 0.52), "twin": (-0.5, 0, 0.6)}
+SHINE = {"magnet": (-0.7, -0.74, 0.55), "lightning": (0.3, -0.95, 0.5), "twin": (-0.82, -0.36, 0.6),
+         "bonus": (-0.2, -0.62, 0.6), "gold": (-0.5, -0.68, 0.6), "heart": (-0.6, -0.5, 0.8), "ghost": (-0.42, -0.62, 0.9)}
+
+
+def power_bubble(r, colour, power, mood, t):
+    """One bubble around 0,0; colour is 0..4 or 5 for the rainbow.  A power bubble has the shape of its power."""
+    rainbow = colour == 5
+    hexc = "#ffe45c" if rainbow else COLOURS[colour]
+    lw = max(5.0, r * 0.1)
+    body = outline(power, r)
+    shape = Polygon(body).buffer(0)
+
+    if power == "clock":  # bells, hammer and feet behind the dial
+        for sx in (-1, 1):
+            ink([(sx * 0.5 * r, 0.9 * r), (sx * 0.78 * r, 1.26 * r)], t, lw * 2.2, INK, taper=False, flat=True)
+            blob(oval(sx * 0.62 * r, -0.86 * r, 0.36 * r, 0.26 * r, 18), "#ffd447", t.at(0, 0, rot=0), lw * 0.9)
+        blob(oval(0, -1.12 * r, 0.14 * r, 0.14 * r, 12), "#d9503f", t, lw * 0.8)
+
+    if rainbow:
+        n = len(RAINBOW)
+        for i, c in enumerate(RAINBOW):
+            a = -1.5 * r + 3 * r * i / n
+            band = sh_rotate(sh_box(a, -3 * r, a + 3 * r / n + 0.5, 3 * r), 0.5, origin=(0, 0), use_radians=True)
+            for part in polys(shape.intersection(band)):
+                fill(part, c + "e6", t)
+        edge = INK
+    else:
+        fill(body, shade(hexc, 1.12) + "ec", t)
+        # the darker side away from the light
+        for part in polys(shape.difference(sh_translate(shape, -0.17 * r, -0.19 * r)).buffer(-0.02 * r)):
+            fill(part, shade(hexc, 0.74) + "90", t)
+        edge = shade(hexc, 0.3)
+
+    # an old cartoon window-pane highlight, top left
+    hx, hy, hk = SHINE.get(power, (-0.42, -0.44, 1))
+    hl = t.at(hx * r, hy * r, s=hk, rot=-38)
+    fill(spline([(-0.2 * r, -0.13 * r), (0.2 * r, -0.17 * r), (0.24 * r, 0.1 * r), (-0.22 * r, 0.15 * r)], True, 6),
+         "#fffdf2ee", hl)
+    bar = shade(hexc, 1.1)
+    ink([(0.0, -0.17 * r), (0.01 * r, 0.14 * r)], hl, max(3, r * 0.045), bar, taper=False, flat=True)
+    ink([(-0.22 * r, 0.0), (0.23 * r, -0.02 * r)], hl, max(3, r * 0.045), bar, taper=False, flat=True)
+
+    look = "scared" if mood == "scared" else "bliss" if rainbow else "stars" if power == "bonus" else \
+        "angry" if power == "bomb" else "calm"
+    fx, fy, fk = FACE[power]
+    for cx in ((fx, -fx) if power == "twin" else (fx,)):
+        bubble_face(r, t.at(cx * r, fy * r, s=fk), look)
+
+    if power == "gold":  # facets
+        facet = shade(hexc, 0.45)
+        ink(scaled([(-1.08, -0.38), (1.08, -0.38)], r), t, lw * 0.55, facet, taper=False, flat=True)
+        ink(scaled([(-0.6, -0.96), (-0.4, -0.38), (0, 1.06)], r), t, lw * 0.55, facet, taper=False, flat=True)
+        ink(scaled([(0.6, -0.96), (0.4, -0.38), (0, 1.06)], r), t, lw * 0.55, facet, taper=False, flat=True)
+    ink(body, t, lw, edge, closed=True)
+
+    if power == "bomb":
+        blob(rrect(-0.3 * r, -1.2 * r, 0.6 * r, 0.3 * r, 0.06 * r), "#4a4468", t, lw * 0.9)
+        ink(spline(scaled([(0.04, -1.2), (0.12, -1.5), (0.52, -1.6)], r), False), t, lw * 0.9)
+        blob(star_pts(0.62 * r, -1.62 * r, 0.27 * r), "#ffd447", t, lw * 0.65)
+    elif power == "clock":
+        for k in range(4):
+            a = k * math.pi / 2
+            ink([(math.cos(a) * 0.72 * r, 0.1 * r + math.sin(a) * 0.72 * r), (math.cos(a) * 0.85 * r, 0.1 * r + math.sin(a) * 0.85 * r)],
+                t, lw * 0.7, taper=False, flat=True)
+        ink(scaled([(0, 0.78), (0, 0.56), (0.2, 0.62)], r), t, lw * 0.9, taper=False, flat=True)
+    elif power == "magnet":
+        for sx in (-1, 1):
+            x0 = 0.42 * r if sx > 0 else -1.12 * r
+            blob(dens([(x0, 0.72 * r), (x0 + 0.7 * r, 0.72 * r), (x0 + 0.7 * r, 1.1 * r), (x0, 1.1 * r)], 4), "#f4ead0", t, lw * 0.9)
+
+
+# ------------------------------------------------------------------ things
+
+def disc(cx, cy, r, colour, t, size=5.0, n=None, wobble=0.012):
+    blob(oval(cx, cy, r, r, n or max(14, int(r * 0.9)), wobble=wobble), colour, t, size)
+
+
+def line(pts, t, size, colour=INK):
+    ink(pts, t, size, colour, taper=False, flat=True)
+
+
+def coin(metal):
+    def draw(t):
+        disc(0, 0, 20, metal, t, 5)
+        line(oval(0, 0, 12.5, 12.5, 22), t, 2.6, shade(metal, 0.62))
+        fill(star_pts(0, 0.5, 7), shade(metal, 0.62), t)
+        fill(oval(-7, -8, 4, 2.4, 10), "#fffdf2cc", t.at(0, 0, rot=-35))
+    return draw
+
+
+SPIKE_LOOK = [("#b9824a", "#e0c08c"), ("#9aa3b8", "#d9503f"), ("#c9d2e3", "#d9503f"), ("#ffd447", "#fff3a8"), ("#7fe6ff", "#ffffff")]
+WALL_LOOK = ["#6b4a2e", "#3a2440", "#3a3f58", "#6b4a1c", "#24406b"]
+
+
+def spike(level, alt):
+    def draw(t):
+        colour = SPIKE_LOOK[level][alt]
+        if level == 2:  # a saw tooth leans
+            pts = dens([(15, -19), (-15, -12), (15, 19)], 6)
+        elif level == 4:  # a cut diamond point
+            pts = dens([(15, -19), (0, -15), (-15, 0), (0, 15), (15, 19)], 5)
+        else:
+            pts = dens([(15, -19), (-15, 0), (15, 19)], 6)
+        blob(clockwise(pts), colour, t, 4.5)
+        if level == 0:  # wood grain
+            line([(8, -8), (-4, -1)], t, 2, shade(colour, 0.6))
+            line([(10, 6), (0, 3)], t, 2, shade(colour, 0.6))
+        elif level == 4:
+            line([(0, -15), (4, 0), (0, 15)], t, 2, shade(colour, 0.7))
+            fill(star_pts(-4, -3, 4), "#ffffff", t)
+        else:
+            fill(dens([(9, -10), (-6, -1), (9, -3)], 3), "#fffdf2aa", t)
+    return draw
+
+
+def wall(level):
+    def draw(t):
+        blob(rrect(-14, -58, 28, 116, 6), WALL_LOOK[level], t, 5)
+        for y in (-40, 0, 40):
+            disc(0, y, 3.2, shade(WALL_LOOK[level], 1.5), t, 2.5, 10)
+    return draw
+
+
+def fan_body(t):
+    disc(0, 0, 32, "#3f9bb0", t, 5.5)
+    line(oval(0, 0, 25, 25, 30), t, 2.5, "#2c7486")
+
+
+def fan_blades(t):
+    for k in range(3):
+        b = t.at(0, 0, rot=k * 120)
+        blob(oval(13, 0, 13, 7, 16), "#f4ead0", b.at(0, 0, rot=22), 3.5)
+    disc(0, 0, 6, "#d9503f", t, 4, 12)
+
+
+def fan_arrow(t):
+    blob(dens([(-8, -12), (8, 0), (-8, 12)], 4), "#fff27a", t, 4.5)
+
+
+def bumper(lit):
+    def draw(t):
+        disc(0, 0, 34, "#d9503f", t, 5.5)
+        disc(0, 0, 22.5, "#f4ead0", t, 4)
+        disc(0, 0, 11.5, "#fff27a" if lit else "#d9503f", t, 4)
+        fill(oval(-17, -20, 7, 3.5, 10), "#fffdf2aa", t.at(0, 0, rot=-40))
+    return draw
+
+
+def plank(t):
+    blob(rrect(-85, -8, 170, 16, 5), "#b9824a", t, 5)
+    line([(-70, -2), (-20, -3), (52, -1)], t, 2.2, "#7a4f28")
+    line([(-44, 3), (10, 4), (72, 3)], t, 2.2, "#7a4f28")
+    for sx in (-1, 1):
+        disc(sx * 76, 0, 3.5, "#f4ead0", t, 2.6, 10)
+
+
+def zone(radius, tint, edge):
+    def draw(t):
+        fill(oval(0, 0, radius, radius, 60), tint, t)
+        n = 26
+        for k in range(n):
+            a0 = 2 * math.pi * k / n
+            line(arc(0, 0, radius, a0, a0 + 2 * math.pi / n * 0.45, 4), t, 3, edge)
+    return draw
+
+
+def vortex_swirl(t):
+    for arm in range(3):
+        pts = []
+        for k in range(40):
+            f = k / 39
+            a = arm * 2.094 + f * 4.2
+            rr = 12 + f * 136
+            pts.append((math.cos(a) * rr, math.sin(a) * rr))
+        ink(pts, t, 6, "#c9b8ffaa", weight=False)
+
+
+def vortex_core(t):
+    disc(0, 0, 13, "#a877f2", t, 5, 14)
+    line(arc(0, 0, 6, 0.4, 4.4, 10), t, 2.5, "#e3d8ff")
+
+
+def lamp_sun(t):
+    for k in range(8):
+        a = k * math.pi / 4
+        pts = [(math.cos(a) * 24, math.sin(a) * 24), (math.cos(a) * 35, math.sin(a) * 35)]
+        line(pts, t, 8)
+        line(pts, t, 3.5, "#ffe45c")
+    disc(0, 0, 18, "#ffe45c", t, 5)
+    for sx in (-1, 1):
+        fill(oval(sx * 6, -3, 2.4, 3.6, 10), INK, t)
+    line(spline([(-6, 5), (0, 9), (6, 5)], False), t, 2.6)
+
+
+def flake(t):
+    for size, colour in ((9.5, INK), (4.5, "#e8f8ff")):
+        for k in range(3):
+            a = k * math.pi / 3
+            c, s = math.cos(a), math.sin(a)
+            line([(-24 * c, -24 * s), (24 * c, 24 * s)], t, size, colour)
+            for end in (-1, 1):
+                bx, by = end * 15 * c, end * 15 * s
+                for side in (-1, 1):
+                    line([(bx, by), (bx + end * 7 * c - side * 7 * s, by + end * 7 * s + side * 7 * c)], t, size * 0.8, colour)
+
+
+def cactus(t):
+    for k in range(10):
+        a = k * math.pi / 5 + 0.2
+        line([(math.cos(a) * 14, math.sin(a) * 22), (math.cos(a) * 27, math.sin(a) * 36)], t, 3)
+    blob(rrect(-16, -26, 32, 52, 15), "#4fae7a", t, 5)
+    line([(-6, -20), (-7, 18)], t, 2.2, "#368259")
+    line([(6, -20), (7, 18)], t, 2.2, "#368259")
+    for sx in (-1, 1):
+        fill(oval(sx * 6, -5, 2.6, 4, 10), INK, t)
+    line([(-6, 7), (0, 5), (6, 7)], t, 2.6)
+    disc(3, -27, 5.5, "#ff6a9c", t, 3.5, 12)
+
+
+def portal(colour, out):
+    def draw(t):
+        ring = oval(0, 0, 23, 38, 40)
+        fill(ring, "#0d0d1f", t)
+        line(ring + ring[:3], t, 13)
+        line(ring + ring[:3], t, 6, colour)
+        line(arc(0, 0, 9, 0.3, 4.2, 14, ry=17), t, 2.6, colour + "aa")
+        # an arrow: into the blue one, out of the orange one
+        d = 1 if out else -1
+        line([(-d * 9, 0), (d * 7, 0)], t, 7)
+        blob(clockwise(dens([(d * 4, -8), (d * 13, 0), (d * 4, 8)], 3)), colour, t, 3.5)
+        line([(-d * 9, 0), (d * 5, 0)], t, 3.5, colour)
+    return draw
+
+
+HOOPS = {"paint-0": COLOURS[0], "paint-1": COLOURS[1], "paint-2": COLOURS[2], "paint-3": COLOURS[3], "paint-4": COLOURS[4],
+         "pump": "#5fd98a", "star": "#fff27a", "gilding": "#ffd447", "fuse": "#d9503f", "spark": "#fff27a",
+         "heart": "#ff6a9c", "twin": "#3fc4ee", "clock": "#ffab3d", "magnet": "#d9503f", "ghost": "#e8f8ff", "rainbow": None}
+
+
+def hoop(colour, front):
+    """A ring standing upright across the breeze: the far half goes behind the bubbles, the near half in front."""
+    def draw(t):
+        rx, ry = 18, 60
+        a0 = math.pi / 2 if front else -math.pi / 2
+        pts = arc(0, 0, rx, a0, a0 + math.pi, 24, ry=ry)
+        line(pts, t, 16 if front else 14)
+        if colour is None:
+            for k in range(6):
+                line(pts[k * 4:k * 4 + 5], t, 9 if front else 7, RAINBOW[k] if front else shade(RAINBOW[k], 0.72))
+        else:
+            line(pts, t, 9 if front else 7, colour if front else shade(colour, 0.72))
+        if front:
+            for k in range(2, 23, 5):  # candy stripes
+                line(pts[k:k + 2], t, 9, "#fffdf2")
+            for sy in (-1, 1):
+                disc(0, sy * ry, 8, "#fffdf2" if colour is None else colour, t, 4, 12)
+    return draw
+
+
+def pip(on):
+    return lambda t: disc(0, 0, 4.5, "#fff27a" if on else "#3a3560", t, 3, 10)
+
+
+def horn(t):
+    blob(clockwise(spline([(-30, -40), (0, -16), (34, -11), (34, 11), (0, 16), (-30, 40)], True, 6)), "#e8c65a", t, 5)
+    blob(oval(-30, 0, 11, 40, 26), "#7a5a1e", t, 5)
+    line([(4, -12), (26, -9)], t, 2.6, "#fff3a8")
+
+
+def nozzle(t):
+    blob(clockwise(dens([(-10, 14), (-19, -16), (19, -16), (10, 14)], 4)), "#e8c65a", t, 4.5)
+    blob(rrect(-23, -23, 46, 10, 4), "#fffdf2", t, 4.5)
+    line([(-9, -8), (-5, 8)], t, 2.4, "#fff3a8")
+
+
+def pipe(t):
+    line([(-34, 0), (34, 0)], t, 22)
+    line([(-36, 0), (36, 0)], t, 13, "#c9a646")
+    line([(-36, -3), (36, -3)], t, 3, "#e8c65a")
+
+
+def joint(t):
+    disc(0, 0, 11, "#c9a646", t, 4.5, 14)
+    disc(0, 0, 3.5, "#7a5a1e", t, 2, 8)
+
+
+SECTION = ["#d9503f", "#3f9bb0", "#8a6cc9", "#4fae7a", "#3a3f8f"]
+SECTION_D = ["#a8382c", "#2c7486", "#654a9e", "#368259", "#272a66"]
+SECTION_W = [400, 260, 260, 220, 170]
+
+
+def section(i):
+    """One bolted-on part of the machine.  The body is 150 tall; 50 above it is for chimneys."""
+    w = SECTION_W[i]
+
+    def draw(t):
+        o = t.at(-w / 2, -100)  # top left of the sprite
+        if i == 2:  # chimneys behind the body
+            for x in (w * 0.3, w * 0.62):
+                blob(rrect(x - 9, 14, 18, 44, 4), "#654a9e", o, 4.5)
+                blob(rrect(x - 14, 8, 28, 9, 4), "#fffdf2", o, 4.5)
+        body = rrect(5, 54, w - 10, 142, 14)
+        fill(body, SECTION[i], o)
+        fill(rrect(8, 128, w - 16, 66, 12), SECTION_D[i], o)
+        ink(body, o, 5.5, closed=True)
+        for x, y in ((18, 67), (w - 18, 67), (18, 183), (w - 18, 183)):
+            disc(x, y, 3.2, shade(SECTION[i], 1.5), o, 2.4, 10)
+        if i == 0:  # bellows and a pressure gauge
+            blob(clockwise(dens([(40, 80), (100, 80), (88, 104), (100, 126), (88, 148), (100, 172), (40, 172), (52, 148),
+                                 (40, 126), (52, 104)], 3)), "#f4ead0", o, 5)
+            disc(w - 78, 125, 30, "#fffdf2", o, 5)
+            for k in range(5):
+                a = math.pi * (1.1 + 0.2 * k)
+                line([(w - 78 + math.cos(a) * 21, 125 + math.sin(a) * 21), (w - 78 + math.cos(a) * 25, 125 + math.sin(a) * 25)], o, 2.4)
+            line([(w - 78, 125), (w - 66, 106)], o, 3.5, "#d9503f")
+            disc(w - 78, 125, 4.5, INK, o, 2, 10)
+        elif i == 1:  # a soap tank and a valve wheel
+            blob(rrect(24, 70, 86, 112, 14), "#c8efff", o, 5)
+            fill(rrect(28, 110, 78, 68, 10), "#6fc7ea", o)
+            for bx, by, br in ((48, 150, 5), (70, 128, 4), (86, 160, 6), (60, 170, 3.5)):
+                line(oval(bx, by, br, br, 12), o, 2.2, "#fffdf2")
+            ink(rrect(24, 70, 86, 112, 14), o, 5, closed=True)
+            disc(w - 62, 126, 34, "#f4ead0", o, 5)
+            for k in range(4):
+                a = k * math.pi / 2 + 0.5
+                line([(w - 62 - math.cos(a) * 30, 126 - math.sin(a) * 30), (w - 62 + math.cos(a) * 30, 126 + math.sin(a) * 30)], o, 4)
+            disc(w - 62, 126, 8, "#d9503f", o, 3.5, 12)
+        elif i == 2:  # lights
+            for k, lit in enumerate((True, True, False)):
+                blob(rrect(34 + k * 68, 112, 44, 24, 6), "#ffe45c" if lit else "#4a3878", o, 4.5)
+        elif i == 3:  # hazard stripes and a glass dome
+            for k in range(4):
+                blob(dens([(22 + k * 20, 82), (36 + k * 20, 82), (30 + k * 20, 96), (16 + k * 20, 96)], 3), "#ffe45c", o, 3.5)
+            dome = clockwise(arc(w / 2, 178, 52, math.pi, 2 * math.pi, 22) + [(w / 2 + 52, 178), (w / 2 - 52, 178)])
+            blob(dome, "#c9f3dd", o, 5)
+            disc(w / 2, 160, 11, "#4fae7a", o, 4, 12)
+        else:  # an atom
+            for k, c in enumerate(("#ff6a9c", "#ffe45c", "#3fc4ee")):
+                orbit = oval(0, 0, 50, 17, 36)
+                line(orbit + orbit[:2], o.at(w / 2, 126, rot=k * 60), 3.5, c)
+            disc(w / 2, 126, 20, "#c9b8ff", o, 5)
+    return draw
+
+
+def things():
+    """(name, width, height, pixels per unit, draw) for every sprite outside the bubble atlas."""
+    out = [("coin-0", 50, 50, 2, coin("#d99a5b")), ("coin-1", 50, 50, 2, coin("#e6e2d3")), ("coin-2", 50, 50, 2, coin("#ffd447"))]
+    for level in range(5):
+        out += [(f"spike-{level}-0", 40, 48, 2, spike(level, 0)), (f"spike-{level}-1", 40, 48, 2, spike(level, 1)),
+                (f"wall-{level}", 38, 126, 2, wall(level))]
+    out += [("fan-body", 76, 76, 2, fan_body), ("fan-blades", 60, 60, 2, fan_blades), ("fan-arrow", 30, 36, 2, fan_arrow),
+            ("bumper", 80, 80, 2, bumper(False)), ("bumper-lit", 80, 80, 2, bumper(True)), ("plank", 184, 30, 2, plank),
+            ("zone-vortex", 340, 340, 1, zone(165, "#8a6cc91c", "#a877f288")), ("vortex-swirl", 320, 320, 1, vortex_swirl),
+            ("vortex-core", 38, 38, 2, vortex_core),
+            ("zone-lamp", 290, 290, 1, zone(140, "#ffe45c22", "#ffe45c99")), ("lamp-sun", 84, 84, 2, lamp_sun),
+            ("zone-freezer", 290, 290, 1, zone(140, "#bfe9ff22", "#bfe9ffaa")), ("flake", 70, 70, 2, flake),
+            ("cactus", 80, 86, 2, cactus), ("portal-in", 66, 96, 2, portal("#3fc4ee", False)),
+            ("portal-out", 66, 96, 2, portal("#ffab3d", True)), ("pip-on", 18, 18, 2, pip(True)), ("pip-off", 18, 18, 2, pip(False)),
+            ("horn", 88, 96, 2, horn), ("nozzle", 58, 52, 2, nozzle), ("pipe", 84, 28, 2, pipe), ("joint", 30, 30, 2, joint)]
+    for key, colour in HOOPS.items():
+        out += [(f"hoop-{key}-back", 60, 146, 2, hoop(colour, False)), (f"hoop-{key}-front", 60, 146, 2, hoop(colour, True))]
+    for i in range(5):
+        out.append((f"section-{i + 1}", SECTION_W[i], 200, 2, section(i)))
+    return out
+
+
+SHEET_W = 2048
+
+
+def pack(items):
+    """Shelves, tallest first.  Returns where each sprite sits, in pixels, and the sheet's height."""
+    order = sorted(items, key=lambda s: -s[2] * s[3])
+    x = y = shelf = 0
+    place = {}
+    for name, w, h, u, _ in order:
+        pw, ph = int(w * u) + 12, int(h * u) + 12
+        if x + pw > SHEET_W:
+            x, y, shelf = 0, y + shelf, 0
+        place[name] = {"x": x + 6, "y": y + 6, "w": pw - 12, "h": ph - 12, "u": u}
+        x += pw
+        shelf = max(shelf, ph)
+    return place, y + shelf
+
+
+def main():
+    what = sys.argv[1]
+    emit({"op": "add", "layer": {"id": "art", "kind": "paint", "name": "art", "cels": [{"id": "art0", "frame": 0}]}})
+    if what == "bubbles":
+        for row, power in enumerate(POWERS):
+            for colour in range(6):
+                for m, mood in enumerate(("calm", "scared")):
+                    t = T((colour * 2 + m + 0.5) * CELL, (row + 0.5) * CELL, 1.0)
+                    power_bubble(R, colour, power, mood, t)
+    elif what == "size":
+        place, height = pack(things())
+        print(f"{SHEET_W} {height}")
+        return
+    else:
+        items = things()
+        place, height = pack(items)
+        for name, w, h, u, draw in items:
+            p = place[name]
+            draw(T(p["x"] + p["w"] / 2, p["y"] + p["h"] / 2, float(u)))
+        with open(sys.argv[2], "w") as f:
+            json.dump({"cell": CELL, "r": R, "powers": POWERS, "width": SHEET_W, "height": height, "sprites": place}, f, indent=1)
+            f.write("\n")
+    print("\n".join(OUT))
+
+
+main()
