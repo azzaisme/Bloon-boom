@@ -49,11 +49,15 @@ const onPage = (pg, x, y) => pg.evaluate(([x, y]) => {
   return [r.left + (x + offX) / k, r.top + y / k];
 }, [x, y]);
 
+// node gifs.cjs            records everything
+// node gifs.cjs banner     records only the named ones: blow, chains, menu, banner
+const want = (name) => process.argv.length < 3 || process.argv.slice(2).includes(name);
+
 (async () => {
   const br = await chromium.launch();
 
   // 1. the first minute: hold to blow, bubbles ripen and pop on the spikes, sweep up the coins
-  {
+  if (want("blow")) {
     const { pg, dir, roll } = await stage(br, GAME + "?debug&play&notutorial");
     await pg.evaluate(() => { const g = window.popfinity.game; g.tier = 1; g.unlocks["colour-1"] = 1; window.popfinity.relayout(); });
     const [bx, by] = await centre(pg, "#blow");
@@ -75,7 +79,7 @@ const onPage = (pg, x, y) => pg.evaluate(([x, y]) => {
   }
 
   // 2. a full machine and a chain: pop one bubble with a pin and watch its colour go
-  {
+  if (want("chains")) {
     const { pg, dir, roll, skip } = await stage(br, GAME + "?debug&play&notutorial");
     await pg.evaluate(() => {
       const p = window.popfinity, g = p.game;
@@ -115,7 +119,7 @@ const onPage = (pg, x, y) => pg.evaluate(([x, y]) => {
   }
 
   // 3. the menu, in real time (its bubbles are CSS animations, which a stepped clock does not drive)
-  {
+  if (want("menu")) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "popfinity-gif-"));
     const ctx = await br.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, recordVideo: { dir, size: { width: W, height: H } } });
     const pg = await ctx.newPage();
@@ -126,6 +130,22 @@ const onPage = (pg, x, y) => pg.evaluate(([x, y]) => {
     const filter = `fps=15,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`;
     execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-ss", "1.5", "-t", "5", "-i", path.join(dir, video), "-vf", filter, path.join(OUT, "gif-3-menu.gif")]);
     console.log("gif-3-menu", (fs.statSync(path.join(OUT, "gif-3-menu.gif")).size / 1e6).toFixed(2) + " MB");
+  }
+
+  // 4. the banner, bobbing: art.html poses itself for any moment of a loop, so the last frame meets the first
+  if (want("banner")) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "popfinity-gif-"));
+    const pg = await (await br.newContext({ viewport: { width: 1920, height: 480 }, deviceScaleFactor: 0.5 })).newPage();
+    await pg.goto("file://" + path.join(__dirname, "art.html") + "?kind=banner");
+    await pg.evaluate(() => document.fonts.ready);
+    await pg.waitForTimeout(400);
+    const frames = 3 * FPS;
+    for (let i = 0; i < frames; i++) {
+      await pg.evaluate((t) => window.pose(t), i / frames);
+      await pg.locator("#art").screenshot({ path: path.join(dir, `f${String(i).padStart(4, "0")}.png`) });
+    }
+    encode(dir, "banner", 960, 128);
+    await pg.close();
   }
   await br.close();
 })();
