@@ -29,15 +29,18 @@ export function parseSave(raw: string | null): SaveData | null {
   const unlocksIn = old ? {} : obj(d.unlocks);
   const unlocks: Record<string, number> = {};
   for (const u of UNLOCKS) {
-    const l = Math.floor(num(unlocksIn[u.id], 0, 0, u.max));
+    // a second fan, bumper or plank used to be an unlock of its own; now it is one more of the first
+    const more = u.id === "fan" || u.id === "bumper" || u.id === "wall" ? num(unlocksIn[`${u.id}2`], 0, 0, 1) : 0;
+    const l = Math.floor(Math.min(u.max, num(unlocksIn[u.id], 0, 0, u.max) + more));
     if (l > 0) unlocks[u.id] = l;
   }
   const gadgets: SaveData["gadgets"] = [];
   if (!old && Array.isArray(d.gadgets)) {
     for (const raw of d.gadgets as unknown[]) {
       const g = obj(raw);
-      const u = UNLOCKS.find((o) => o.id === g.unlock && o.gadget);
-      if (!u || !unlocks[u.id] || gadgets.some((o) => o.unlock === u.id)) continue;
+      const from = typeof g.unlock === "string" ? g.unlock.replace(/^(fan|bumper|wall)2$/, "$1") : g.unlock;
+      const u = UNLOCKS.find((o) => o.id === from && o.gadget);
+      if (!u || !unlocks[u.id] || gadgets.filter((o) => o.unlock === u.id).length >= (u.hoop ? 1 : unlocks[u.id])) continue;
       gadgets.push({
         unlock: u.id, fx: num(g.fx, 0.5, 0, 1), fy: num(g.fy, 0.5, 0, 1), fx2: num(g.fx2, 0.12, 0, 1), fy2: num(g.fy2, 0.5, 0, 1),
         angle: num(g.angle, 0, -7, 7), colour: Math.floor(num(g.colour, 0, 0, 5)), stowed: g.stowed === true,

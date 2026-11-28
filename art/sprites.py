@@ -317,6 +317,23 @@ def fan_body(t):
     line(oval(0, 0, 25, 25, 30), t, 2.5, "#2c7486")
 
 
+def dumb_body(t):
+    """The dumb fan: cross-eyed, tongue out, with its propeller for a nose."""
+    disc(0, 0, 32, "#ffb83d", t, 5.5)
+    line(oval(0, 0, 25, 25, 30), t, 2.5, "#d98a1c")
+    # eyes of two sizes, looking at each other
+    fill(oval(-11, -12, 9, 11, 20), "#fffdf2", t)
+    fill(oval(11, -11, 6.5, 8, 18), "#fffdf2", t)
+    line(oval(-11, -12, 9, 11, 20), t, 2.4)
+    line(oval(11, -11, 6.5, 8, 18), t, 2.4)
+    fill(oval(-6.5, -10, 3.4, 4.4, 12), INK, t)
+    fill(oval(8.5, -9.5, 2.8, 3.6, 12), INK, t)
+    # a slack grin with the tongue hanging out of one side
+    line(arc(0, 9, 15, 0.25, math.pi - 0.25, 10), t, 3)
+    blob(oval(8, 22, 5, 7, 14), "#ff6a9c", t, 2.6)
+    line([(8, 18), (8, 25)], t, 1.8, "#c93f6f")
+
+
 def fan_blades(t):
     for k in range(3):
         b = t.at(0, 0, rot=k * 120)
@@ -812,7 +829,7 @@ def things():
     for level in range(5):
         out += [(f"spike-{level}-0", 40, 48, 2, spike(level, 0)), (f"spike-{level}-1", 40, 48, 2, spike(level, 1)),
                 (f"wall-{level}", 38, 126, 2, wall(level))]
-    out += [("fan-body", 76, 76, 2, fan_body), ("fan-blades", 60, 60, 2, fan_blades), ("fan-arrow", 30, 36, 2, fan_arrow),
+    out += [("fan-body", 76, 76, 2, fan_body), ("dumb-body", 76, 76, 2, dumb_body), ("fan-blades", 60, 60, 2, fan_blades), ("fan-arrow", 30, 36, 2, fan_arrow),
             ("bumper", 80, 80, 2, bumper(False)), ("bumper-lit", 80, 80, 2, bumper(True)), ("plank", 184, 30, 2, plank),
             ("zone-vortex", 340, 340, 1, zone(165, "#8a6cc91c", "#a877f288")), ("vortex-swirl", 320, 320, 1, vortex_swirl),
             ("vortex-core", 38, 38, 2, vortex_core),

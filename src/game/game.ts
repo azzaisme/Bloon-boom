@@ -404,9 +404,11 @@ export class Game {
       if (g.stowed) continue;
       const gx = a.x + g.fx * a.w;
       const gy = a.y + g.fy * a.h;
-      if (g.kind === "fan") {
-        const cx = Math.cos(g.angle);
-        const cy = Math.sin(g.angle);
+      if (g.kind === "fan" || g.kind === "dumbfan") {
+        const aim = this.fanAim(g);
+        const force = GADGET.fanForce * (g.kind === "dumbfan" ? GADGET.dumbForce : 1);
+        const cx = Math.cos(aim);
+        const cy = Math.sin(aim);
         for (const b of bs) {
           const dx = b.x - gx;
           const dy = b.y - gy;
@@ -414,7 +416,7 @@ export class Game {
           if (d > GADGET.fanRange || d < 1) continue;
           const along = (dx * cx + dy * cy) / d;
           if (along < 0.45) continue; // only in the cone in front of it
-          const f = GADGET.fanForce * (1 - d / GADGET.fanRange) * along * h;
+          const f = force * (1 - d / GADGET.fanRange) * along * h;
           b.vx += cx * f;
           b.vy += cy * f;
         }
@@ -643,7 +645,7 @@ export class Game {
   tapGadget(id: number): boolean {
     const g = this.gadgets.find((o) => o.id === id);
     if (!g || g.stowed) return false;
-    if (g.kind === "fan" || g.kind === "wall") {
+    if (g.kind === "fan" || g.kind === "dumbfan" || g.kind === "wall") {
       g.angle = (g.angle + Math.PI / 4) % (Math.PI * 2);
       return true;
     }
@@ -671,6 +673,11 @@ export class Game {
     return undefined;
   }
 
+  /** Where a fan is blowing just now: a dumb fan's head swings by itself around where its foot points. */
+  fanAim(g: Gadget): number {
+    return g.kind === "dumbfan" ? g.angle + Math.sin(this.time * GADGET.dumbSpeed + g.id * 1.9) * GADGET.dumbSwing : g.angle;
+  }
+
   /** Bring a stowed gadget out, or put one away. */
   toggleStow(id: number): boolean {
     const g = this.gadgets.find((o) => o.id === id);
@@ -684,8 +691,9 @@ export class Game {
     const n = this.gadgets.length;
     const g: Gadget = {
       id: this.nextGadgetId++, unlock: u.id, kind: u.gadget!, hoop: u.hoop,
-      fx: 0.3 + 0.12 * (n % 5), fy: 0.3 + 0.2 * (n % 3), fx2: 0.12, fy2: 0.5,
-      angle: u.gadget === "fan" ? -Math.PI / 2 : u.gadget === "wall" ? Math.PI / 4 : 0,
+      // spread out so a new one never lands on top of another
+      fx: 0.22 + 0.6 * ((n * 0.618) % 1), fy: 0.2 + 0.6 * ((n * 0.381 + 0.3) % 1), fx2: 0.12, fy2: 0.5,
+      angle: u.gadget === "fan" || u.gadget === "dumbfan" ? -Math.PI / 2 : u.gadget === "wall" ? Math.PI / 4 : 0,
       colour: this.colours() - 1, charges: 0, stowed: this.placed() >= this.slots(),
     };
     g.charges = this.hoopCharges(g);
@@ -921,7 +929,8 @@ export class Game {
     this.wallet -= cost;
     this.unlocks[id] = this.level(id) + 1;
     if (u.gadget) {
-      const own = this.gadgets.find((g) => g.unlock === id);
+      // a hoop's levels are charges; any other gadget's are more of it
+      const own = u.hoop ? this.gadgets.find((g) => g.unlock === id) : undefined;
       if (own) own.charges = this.hoopCharges(own);
       else this.addGadget(u);
     }
@@ -1202,12 +1211,15 @@ export class Game {
     this.nextGadgetId = 0;
     for (const u of UNLOCKS) {
       if (!u.gadget || !this.level(u.id)) continue;
-      this.addGadget(u);
-      const g = this.gadgets[this.gadgets.length - 1];
-      const s = d.gadgets.find((o) => o.unlock === u.id);
-      if (s) {
-        Object.assign(g, { fx: s.fx, fy: s.fy, fx2: s.fx2, fy2: s.fy2, angle: s.angle, colour: s.colour });
-        g.stowed = s.stowed || this.placed() > this.slots();
+      const saved = d.gadgets.filter((o) => o.unlock === u.id);
+      for (let k = 0; k < (u.hoop ? 1 : this.level(u.id)); k++) {
+        this.addGadget(u);
+        const g = this.gadgets[this.gadgets.length - 1];
+        const s = saved[k];
+        if (s) {
+          Object.assign(g, { fx: s.fx, fy: s.fy, fx2: s.fx2, fy2: s.fy2, angle: s.angle, colour: s.colour });
+          g.stowed = s.stowed || this.placed() > this.slots();
+        }
       }
     }
   }

@@ -580,6 +580,27 @@ export class View {
         A.draw(ctx, "fan-blades", 0, 0, { rot: t * 9 });
         break;
       }
+      case "dumbfan": {
+        const aim = game.fanAim(g);
+        ctx.save();
+        ctx.rotate(aim);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#ffffffaa";
+        for (let i = -1; i <= 1; i++) {
+          const o = ((t * 160 + i * 40) % 120 + 120) % 120;
+          ctx.beginPath();
+          ctx.moveTo(64 + o, i * 20);
+          ctx.lineTo(94 + o, i * 20);
+          ctx.stroke();
+        }
+        A.draw(ctx, "fan-arrow", 50, 0);
+        ctx.restore();
+        // its head lolls the way it swings
+        const loll = Math.sin(aim - g.angle) * 0.35;
+        A.draw(ctx, "dumb-body", 0, 0, { rot: loll });
+        A.draw(ctx, "fan-blades", 0, 3, { rot: t * 13, sx: 0.5, sy: 0.5 });
+        break;
+      }
       case "bumper":
         A.draw(ctx, bump > 0 ? "bumper-lit" : "bumper", 0, 0, { sx: 1 + bump * 0.25, sy: 1 + bump * 0.25 });
         break;

@@ -228,8 +228,9 @@ describe("chains", () => {
       run(g, 2);
     }
     expect(blown).toBeGreaterThan(0);
-    const first = g.bubbles.find((b) => b.life === "live")!;
-    g.popAt(first.x, first.y);
+    // with every gadget out, the cacti may have popped the lot already
+    const first = g.bubbles.find((b) => b.life === "live");
+    if (first) g.popAt(first.x, first.y);
     run(g, FLOW.maxLife + 20);
     expect(g.bubbles.length).toBe(0);
     expect(g.pendingEvents()).toBe(0);
@@ -459,7 +460,7 @@ describe("the spike wall", () => {
 
 describe("unlockables", () => {
   it("there are fifty-six, with nine shaped bubble types and the rainbow", () => {
-    expect(UNLOCK_TOTAL).toBe(68);
+    expect(UNLOCK_TOTAL).toBe(66);
     expect(new Set(UNLOCKS.map((u) => u.id)).size).toBe(UNLOCKS.length);
     expect(UNLOCKS.filter((u) => u.group === "types").length).toBe(15);
   });
@@ -499,15 +500,38 @@ describe("unlockables", () => {
     expect([...seen].sort()).toEqual(["heart", "normal"]);
   });
 
+  it("a dumb fan swings by itself, and blows where it is looking", () => {
+    const g = empty();
+    g.wallet = 1e6;
+    g.buy("dumbfan");
+    const fan = g.gadgets[0];
+    const aims = new Set<number>();
+    for (let i = 0; i < 40; i++) {
+      run(g, 0.1);
+      aims.add(Math.round(g.fanAim(fan) * 10));
+      expect(Math.abs(g.fanAim(fan) - fan.angle)).toBeLessThanOrEqual(GADGET.dumbSwing + 1e-9);
+    }
+    expect(aims.size).toBeGreaterThan(5);
+    expect(g.tapGadget(fan.id)).toBe(true);
+  });
+
+  it("an old save's second fan becomes one more fan", () => {
+    const d = parseSave(JSON.stringify({ v: 2, tier: 1, unlocks: { fan: 1, fan2: 1 }, gadgets: [{ unlock: "fan", fx: 0.2 }, { unlock: "fan2", fx: 0.7 }] }))!;
+    expect(d.unlocks.fan).toBe(2);
+    expect(d.gadgets.map((o) => o.fx)).toEqual([0.2, 0.7]);
+    const g = empty();
+    g.load(d);
+    expect(g.gadgets.filter((o) => o.kind === "fan").map((o) => o.fx)).toEqual([0.2, 0.7]);
+  });
+
   it("gadgets past the machine's slots are stowed, and can be swapped in", () => {
     const g = empty();
     g.wallet = 1e12;
-    for (const id of ["fan", "bumper", "hoop-paint"]) expect(g.buy(id)).toBe(true);
+    for (let i = 0; i < TIERS[0].slots; i++) expect(g.buy(i % 2 ? "fan" : "dumbfan")).toBe(true);
     expect(g.placed()).toBe(TIERS[0].slots);
-    g.tier = 1;
-    g.buy("wall");
-    g.buy("fan2");
-    expect(g.placed()).toBe(TIERS[1].slots);
+    expect(g.gadgets.filter((o) => o.unlock === "fan").length).toBe(TIERS[0].slots / 2);
+    expect(g.buy("bumper")).toBe(true);
+    expect(g.placed()).toBe(TIERS[0].slots);
     const stowed = g.gadgets.find((o) => o.stowed)!;
     expect(g.toggleStow(stowed.id)).toBe(false);
     expect(g.toggleStow(g.gadgets[0].id)).toBe(true);

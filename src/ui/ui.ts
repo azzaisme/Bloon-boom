@@ -195,8 +195,10 @@ export class Ui {
       }
     } else if (act === "perk") {
       if (g.buyPerk(id)) this.hooks.onBought("unlock");
-    } else if (act === "stow") {
-      const gadget = g.gadgets.find((o) => o.unlock === id);
+    } else if (act === "stow" || act === "unstow") {
+      // put the last one out away, or bring the first stowed one out
+      const mine = g.gadgets.filter((o) => o.unlock === id);
+      const gadget = act === "stow" ? mine.reverse().find((o) => !o.stowed) : mine.find((o) => o.stowed);
       if (gadget && g.toggleStow(gadget.id)) this.hooks.onStow();
     }
   }
@@ -386,7 +388,7 @@ export class Ui {
     } else {
       const notes: Record<UnlockGroup, string> = {
         types: "Bubbles start clear. Each colour you unlock pays double the one before, but splits the batch: a wave only pops its own colour. Power bubbles have the shape of their power.",
-        gadgets: `Gadgets sit in the arena. Drag them anywhere; tap a fan or plank to turn it. Out now: ${g.placed()} of ${g.slots()} (a bigger machine holds more).`,
+        gadgets: `Gadgets sit in the arena. Drag them anywhere; tap a fan or plank to turn it. Buy the same gadget again for another one. Out now: ${g.placed()} of ${g.slots()} (a bigger machine holds more).`,
         hoops: `A bubble that flies through a hoop is changed, while the hoop has charges. Charges refill each time you blow. Out now: ${g.placed()} of ${g.slots()}.`,
         boosts: "Boosts are bought in levels.",
       };
@@ -400,14 +402,18 @@ export class Ui {
           continue;
         }
         let buttons = "";
-        const gadget = g.gadgets.find((o) => o.unlock === u.id);
+        const mine = g.gadgets.filter((o) => o.unlock === u.id);
+        const gadget = mine[0];
+        const placed = mine.filter((o) => !o.stowed).length;
         if (gadget) {
-          const noRoom = gadget.stowed && g.placed() >= g.slots();
-          buttons += `<button class="btn small" data-act="stow" data-id="${u.id}" ${noRoom ? "disabled" : ""}>${gadget.stowed ? (noRoom ? "No room" : "Bring out") : "Put away"}</button>`;
+          const noRoom = g.placed() >= g.slots();
+          if (placed < mine.length) buttons += `<button class="btn small" data-act="unstow" data-id="${u.id}" ${noRoom ? "disabled" : ""}>${noRoom ? "No room" : "Bring out"}</button>`;
+          if (placed > 0) buttons += `<button class="btn small" data-act="stow" data-id="${u.id}">Put away</button>`;
         }
         if (l < u.max) buttons += buyButton(g.cost(u), "buy", u.id);
         else if (!gadget) buttons += `<button class="btn small" disabled>${many ? "Max" : "Owned"}</button>`;
         let lvl = many ? `level ${l} of ${u.max}` : l ? "owned" : "";
+        if (u.gadget && !u.hoop) lvl = l ? `${l} of ${u.max} owned · ${placed} out` : `up to ${u.max}`;
         let text = u.describe(Math.min(l, u.max - 1));
         if (u.hoop) {
           const now = (u.charges ?? 0) + (u.chargesPerLevel ?? 0) * Math.max(0, l - 1);

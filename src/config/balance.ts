@@ -25,16 +25,16 @@ export interface MachineTier {
 }
 
 export const TIERS: MachineTier[] = [
-  { name: "Bubble Wand", capacity: 6, nozzles: 1, cost: 0, slots: 3, perSecond: 0 },
-  { name: "Bubble Blower", capacity: 14, nozzles: 2, cost: 50, slots: 4, perSecond: 0.5 },
-  { name: "Bubble Generator", capacity: 30, nozzles: 3, cost: 20000, slots: 6, perSecond: 1.5 },
-  { name: "Bubble Factory", capacity: 60, nozzles: 4, cost: 15000000, slots: 8, perSecond: 4 },
-  { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 1200000000, slots: 10, perSecond: 8 },
-  { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 60000000000, slots: 12, perSecond: 16 },
+  { name: "Bubble Wand", capacity: 6, nozzles: 1, cost: 0, slots: 6, perSecond: 0 },
+  { name: "Bubble Blower", capacity: 14, nozzles: 2, cost: 50, slots: 10, perSecond: 0.5 },
+  { name: "Bubble Generator", capacity: 30, nozzles: 3, cost: 20000, slots: 14, perSecond: 1.5 },
+  { name: "Bubble Factory", capacity: 60, nozzles: 4, cost: 15000000, slots: 18, perSecond: 4 },
+  { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 1200000000, slots: 24, perSecond: 8 },
+  { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 60000000000, slots: 30, perSecond: 16 },
   // past the top of the building: the same eight nozzles, and each machine changes a rule
-  { name: "Bubble Foundry", capacity: 200, nozzles: 8, cost: 500000000000, slots: 14, perSecond: 20, rule: "Bubbles are born already ripened, as if four seconds old." },
-  { name: "Star Forge", capacity: 200, nozzles: 8, cost: 800000000000, slots: 16, perSecond: 26, rule: "A chain's multiplier can climb twice as high." },
-  { name: "Infinity Bubbler", capacity: 200, nozzles: 8, cost: 3000000000000, slots: 18, perSecond: 34, rule: "Giants are three times as common, and the Heat bar fills twice as fast." },
+  { name: "Bubble Foundry", capacity: 200, nozzles: 8, cost: 500000000000, slots: 36, perSecond: 20, rule: "Bubbles are born already ripened, as if four seconds old." },
+  { name: "Star Forge", capacity: 200, nozzles: 8, cost: 800000000000, slots: 42, perSecond: 26, rule: "A chain's multiplier can climb twice as high." },
+  { name: "Infinity Bubbler", capacity: 200, nozzles: 8, cost: 3000000000000, slots: 48, perSecond: 34, rule: "Giants are three times as common, and the Heat bar fills twice as fast." },
 ];
 
 /** The rules the machines past the Quantum Bubbler bring. */
@@ -143,13 +143,17 @@ export const POWER = {
 };
 
 export type HoopType = "paint" | "pump" | "star" | "gilding" | "fuse" | "spark" | "heart" | "twin" | "clock" | "magnet" | "ghost" | "rainbow";
-export type GadgetKind = "fan" | "bumper" | "wall" | "vortex" | "portal" | "lamp" | "freezer" | "cactus" | "hoop";
+export type GadgetKind = "fan" | "dumbfan" | "bumper" | "wall" | "vortex" | "portal" | "lamp" | "freezer" | "cactus" | "hoop";
 
 export const GADGET = {
   hoopRadius: 60,
   pumpGrowth: 1.35,
   fanRange: 270,
   fanForce: 640,
+  /** The dumb fan swings this far each side of where its foot points, this fast, and blows this share as hard. */
+  dumbSwing: 1.0,
+  dumbSpeed: 1.5,
+  dumbForce: 0.85,
   bumperRadius: 34,
   bumperKick: 190,
   /** Seconds of age a bounce adds. */
@@ -228,8 +232,9 @@ const colour = (index: number, name: string, cost: number, tier: number): Unlock
   needs: index > 1 ? `colour-${index - 1}` : undefined,
   describe: () => `Joins every batch and pays ×${colourValue(index)}. More colours pay more, but a wave only pops its own colour.`,
 });
-const gadget = (id: string, kind: GadgetKind, name: string, cost: number, tier: number, text: string): Unlock =>
-  ({ id, group: "gadgets", name, cost: price(cost, tier), tier, max: 1, describe: () => text, gadget: kind });
+/** A gadget can be bought several times over: each level is one more of it to place. */
+const gadget = (id: string, kind: GadgetKind, name: string, cost: number, tier: number, copies: number, text: string): Unlock =>
+  ({ id, group: "gadgets", name, cost: price(cost, tier), tier, max: copies, scale: 3, describe: () => text, gadget: kind });
 const hoop = (h: HoopType, name: string, cost: number, tier: number, charges: number, per: number, text: string): Unlock =>
   ({ id: `hoop-${h}`, group: "hoops", name, cost: price(cost, tier), tier, max: 4, describe: () => text, gadget: "hoop", hoop: h, charges, chargesPerLevel: per });
 const boost = (id: string, name: string, cost: number, tier: number, max: number, describe: (l: number) => string, scale?: number): Unlock =>
@@ -259,17 +264,15 @@ export const UNLOCKS: Unlock[] = [
   type("rainbow", "Rainbow bubble", 90000, 4, "Striped. Its wave pops every colour, and it pays like your best colour.", "its wave reaches 10% further"),
 
   // gadgets: placed in the arena, dragged anywhere, tapped to turn
-  gadget("fan", "fan", "Fan", 12, 0, "Blows bubbles the way it points. Tap it to turn it."),
-  gadget("bumper", "bumper", "Bumper", 45, 0, "Bounces bubbles away. Every bounce ripens the bubble by a second."),
-  gadget("wall", "wall", "Plank", 110, 1, "A plank bubbles slide along. Tap it to turn it."),
-  gadget("fan2", "fan", "Second fan", 260, 1, "Another fan."),
-  gadget("cactus", "cactus", "Cactus", 500, 2, "Pops whatever touches it, to set off a chain where you want one."),
-  gadget("vortex", "vortex", "Whirlpool", 800, 2, "Bubbles circle it for a while before the breeze wins."),
-  gadget("bumper2", "bumper", "Second bumper", 1100, 2, "Another bumper."),
-  gadget("lamp", "lamp", "Sun lamp", 5000, 3, "Bubbles in its light ripen three times as fast."),
-  gadget("wall2", "wall", "Second plank", 7000, 3, "Another plank."),
-  gadget("freezer", "freezer", "Cold patch", 12000, 3, "Bubbles crawl through it, and keep ripening while they do."),
-  gadget("portal", "portal", "Portal", 70000, 4, "In at the blue end, out at the orange. A bubble can take it twice."),
+  gadget("fan", "fan", "Fan", 12, 0, 6, "Blows bubbles the way it points. Tap it to turn it."),
+  gadget("dumbfan", "dumbfan", "Dumb fan", 25, 0, 6, "Swings its head from side to side and blows wherever it happens to be looking. Tap it to turn its foot."),
+  gadget("bumper", "bumper", "Bumper", 45, 0, 6, "Bounces bubbles away. Every bounce ripens the bubble by a second."),
+  gadget("wall", "wall", "Plank", 110, 1, 6, "A plank bubbles slide along. Tap it to turn it."),
+  gadget("cactus", "cactus", "Cactus", 500, 2, 4, "Pops whatever touches it, to set off a chain where you want one."),
+  gadget("vortex", "vortex", "Whirlpool", 800, 2, 4, "Bubbles circle it for a while before the breeze wins."),
+  gadget("lamp", "lamp", "Sun lamp", 5000, 3, 4, "Bubbles in its light ripen three times as fast."),
+  gadget("freezer", "freezer", "Cold patch", 12000, 3, 4, "Bubbles crawl through it, and keep ripening while they do."),
+  gadget("portal", "portal", "Portal", 70000, 4, 3, "In at the blue end, out at the orange. A bubble can take it twice."),
 
   // hoops: a bubble that flies through is changed, while the hoop has charges
   hoop("paint", "Paint hoop", 30, 0, 5, 3, "Paints bubbles one of the colours you own. Tap it to change its colour."),
