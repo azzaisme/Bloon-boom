@@ -458,7 +458,7 @@ describe("the spike wall", () => {
 
 describe("unlockables", () => {
   it("there are fifty-six, with nine shaped bubble types and the rainbow", () => {
-    expect(UNLOCK_TOTAL).toBe(57);
+    expect(UNLOCK_TOTAL).toBe(65);
     expect(new Set(UNLOCKS.map((u) => u.id)).size).toBe(UNLOCKS.length);
     expect(UNLOCKS.filter((u) => u.group === "types").length).toBe(15);
   });

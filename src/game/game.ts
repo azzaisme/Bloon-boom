@@ -1,5 +1,5 @@
 import {
-  BUBBLE, COIN, COLOURS, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, JACKPOT, CHAIN_BONUS, STARS, REWARD, SPIKES, TANK_PER_LEVEL, TIERS,
+  BUBBLE, COIN, COLOURS, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, JACKPOT, UPGRADE, CHAIN_BONUS, STARS, REWARD, SPIKES, TANK_PER_LEVEL, TIERS,
   UNLOCKS, WAVE, colourValue, type HoopType, type Special, type Unlock,
 } from "../config/balance";
 import { Rng } from "./rng";
@@ -87,9 +87,14 @@ export class Game {
     return Math.round(TIERS[this.tier].capacity * (1 + this.level("tank") * TANK_PER_LEVEL));
   }
 
+  /** What a frenzy multiplies a chain's pay by. */
+  frenzyPay(): number {
+    return REWARD.frenzyMultiplier + UPGRADE.frenzy * this.level("frenzy");
+  }
+
   /** Bubbles the machine blows each second by itself. */
   perSecond(): number {
-    return TIERS[this.tier].perSecond;
+    return TIERS[this.tier].perSecond * (1 + UPGRADE.bellows * this.level("bellows"));
   }
 
   liveCount(): number {
@@ -180,7 +185,7 @@ export class Game {
     }
     const b = this.make(r, colour, special);
     // once in a long while a machine blows a giant
-    if (this.tier > 0 && this.rng.next() < 1 / JACKPOT.oneIn) {
+    if (this.tier > 0 && this.rng.next() < (1 + UPGRADE.giants * this.level("giants")) / JACKPOT.oneIn) {
       b.jackpot = true;
       b.r *= JACKPOT.radius;
     }
@@ -729,8 +734,10 @@ export class Game {
   /** What a bubble is before it ages: its kind's pay times its colour's.  A colour pays twice the one before;
    *  a rainbow pays like the best colour owned. */
   rank(b: Bubble): number {
-    const base = b.special === "gold" ? REWARD.gold : b.special === "bonus" ? REWARD.bonus : REWARD.normal;
-    return base * colourValue(b.colour === RAINBOW ? this.colours() - 1 : b.colour) * (b.jackpot ? JACKPOT.pays : 1) * this.starBonus();
+    const gems = 1 + UPGRADE.gems * this.level("gems");
+    const base = b.special === "gold" ? REWARD.gold * gems : b.special === "bonus" ? REWARD.bonus * gems : REWARD.normal;
+    const giant = b.jackpot ? JACKPOT.pays + UPGRADE.fatGiant * this.level("fatgiant") : 1;
+    return base * (1 + UPGRADE.value * this.level("value")) * colourValue(b.colour === RAINBOW ? this.colours() - 1 : b.colour) * giant * this.starBonus();
   }
 
   /** What the spikes would pay for this bubble right now, before any chain bonus: the number written on it. */
@@ -759,7 +766,7 @@ export class Game {
     const ripe = this.ripeness(b.age);
     let points = this.rank(b) * mult * ripe;
     if (cause === "wall") points *= SPIKES[this.spikes].pay;
-    if (c.frenzy) points *= REWARD.frenzyMultiplier;
+    if (c.frenzy) points *= this.frenzyPay();
     points = Math.max(1, Math.round(points));
     c.points += points;
     c.multiplier = Math.max(c.multiplier, mult);
@@ -771,7 +778,7 @@ export class Game {
     this.stats.bestBubble = Math.max(this.stats.bestBubble, points);
     this.stats.bestChain = Math.max(this.stats.bestChain, c.chain);
     if (!c.frenzy && !this.frenzyArmed) {
-      this.heat = Math.min(REWARD.heatFull, this.heat + REWARD.heatPerPop);
+      this.heat = Math.min(REWARD.heatFull, this.heat + REWARD.heatPerPop * (1 + UPGRADE.heat * this.level("heat")));
       if (this.heat >= REWARD.heatFull) {
         this.frenzyArmed = true;
         this.fx.push({ kind: "frenzyReady" });
@@ -850,7 +857,7 @@ export class Game {
     // a long chain pays on top, in one big coin dropped where it ended
     let bonus = 0;
     if (c.chain >= CHAIN_BONUS.from) {
-      bonus = Math.round(c.points * Math.min(CHAIN_BONUS.cap, c.chain * CHAIN_BONUS.perPop));
+      bonus = Math.round(c.points * Math.min(CHAIN_BONUS.cap, c.chain * CHAIN_BONUS.perPop) * (1 + UPGRADE.finale * this.level("finale")));
       if (bonus > 0) {
         const a = this.arena;
         const x = a.x + a.w * 0.62, y = a.y + a.h * 0.35;
@@ -872,7 +879,7 @@ export class Game {
   // ------------------------------------------------------------ the shop
 
   cost(u: Unlock): number {
-    const scale = u.group === "hoops" ? PRICE.hoopScale : PRICE.levelScale;
+    const scale = u.scale ?? (u.group === "hoops" ? PRICE.hoopScale : PRICE.levelScale);
     return Math.round(u.cost * Math.pow(scale, this.level(u.id)));
   }
 

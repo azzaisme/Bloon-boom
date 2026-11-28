@@ -25,10 +25,10 @@ export interface MachineTier {
 export const TIERS: MachineTier[] = [
   { name: "Bubble Wand", capacity: 6, nozzles: 1, cost: 0, slots: 3, perSecond: 0 },
   { name: "Bubble Blower", capacity: 14, nozzles: 2, cost: 50, slots: 4, perSecond: 0.5 },
-  { name: "Bubble Generator", capacity: 30, nozzles: 3, cost: 3800, slots: 6, perSecond: 1.5 },
-  { name: "Bubble Factory", capacity: 60, nozzles: 4, cost: 180000, slots: 8, perSecond: 4 },
-  { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 1900000, slots: 10, perSecond: 8 },
-  { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 26000000, slots: 12, perSecond: 16 },
+  { name: "Bubble Generator", capacity: 30, nozzles: 3, cost: 12000, slots: 6, perSecond: 1.5 },
+  { name: "Bubble Factory", capacity: 60, nozzles: 4, cost: 2000000, slots: 8, perSecond: 4 },
+  { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 60000000, slots: 10, perSecond: 8 },
+  { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 2000000000, slots: 12, perSecond: 16 },
 ];
 
 export interface SpikeLevel {
@@ -184,10 +184,12 @@ export interface Unlock {
   /** Hoop charges per batch at level 1 and per further level. */
   charges?: number;
   chargesPerLevel?: number;
+  /** How much dearer each level is than the last, when not the usual. */
+  scale?: number;
 }
 
 /** Prices climb with the machine a thing arrives with: income does too. */
-const TIER_PRICE = [2.2, 9, 44, 140, 480, 1000];
+const TIER_PRICE = [2.2, 12, 120, 1000, 6000, 30000];
 const price = (cost: number, tier: number): number => {
   const v = cost * TIER_PRICE[tier];
   const unit = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1);
@@ -205,8 +207,8 @@ const gadget = (id: string, kind: GadgetKind, name: string, cost: number, tier: 
   ({ id, group: "gadgets", name, cost: price(cost, tier), tier, max: 1, describe: () => text, gadget: kind });
 const hoop = (h: HoopType, name: string, cost: number, tier: number, charges: number, per: number, text: string): Unlock =>
   ({ id: `hoop-${h}`, group: "hoops", name, cost: price(cost, tier), tier, max: 4, describe: () => text, gadget: "hoop", hoop: h, charges, chargesPerLevel: per });
-const boost = (id: string, name: string, cost: number, tier: number, max: number, describe: (l: number) => string): Unlock =>
-  ({ id, group: "boosts", name, cost: price(cost, tier), tier, max, describe });
+const boost = (id: string, name: string, cost: number, tier: number, max: number, describe: (l: number) => string, scale?: number): Unlock =>
+  ({ id, group: "boosts", name, cost: price(cost, tier), tier, max, describe, scale });
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -259,6 +261,7 @@ export const UNLOCKS: Unlock[] = [
   hoop("rainbow", "Rainbow hoop", 500000, 5, 1, 1, "Turns a bubble into a rainbow."),
 
   // boosts: bought in levels
+  boost("value", "Richer soap", 12, 0, 25, (l) => `Every bubble is worth ×${(1 + UPGRADE.value * (l + 1)).toFixed(2)} (now ×${(1 + UPGRADE.value * l).toFixed(2)})`, 2),
   boost("shockwave", "Shockwave", 18, 0, 8, (l) => `Waves reach ${pct(WAVE.reachPerShockLevel * (l + 1))} further`),
   boost("ripening", "Ripening", 40, 0, 5, (l) => `Bubbles gain value ${pct(FLOW.ripenPerLevel * (l + 1))} faster`),
   boost("tank", "Tank capacity", 80, 1, 5, (l) => `Capacity +${(l + 1) * 10}%`),
@@ -268,6 +271,13 @@ export const UNLOCKS: Unlock[] = [
   boost("breeze", "Gentle breeze", 800, 2, 3, (l) => `The breeze is ${pct(FLOW.breezePerLevel * (l + 1))} slower, so bubbles live longer`),
   boost("patience", "Patience", 5000, 3, 5, (l) => `A bubble can ripen to ×${FLOW.ripeCap + FLOW.ripeCapPerLevel * (l + 1)}`),
   boost("lucky", "Lucky soap", 4000, 3, 5, (l) => `Special bubbles are ${pct(FLOW.luckyPerLevel * (l + 1))} more common`),
+  boost("bellows", "Bellows", 120, 1, 10, (l) => `The machine blows ${pct(UPGRADE.bellows * (l + 1))} more bubbles a second by itself`, 1.9),
+  boost("heat", "Hot hands", 250, 1, 5, (l) => `The Heat bar fills ${pct(UPGRADE.heat * (l + 1))} faster`),
+  boost("gems", "Gem polish", 900, 2, 10, (l) => `Gems and stars pay ${pct(UPGRADE.gems * (l + 1))} more`, 1.8),
+  boost("finale", "Grand finale", 1200, 2, 5, (l) => `A long chain's bonus is ${pct(UPGRADE.finale * (l + 1))} bigger`),
+  boost("giants", "Lucky giant", 1500, 2, 5, (l) => `Giant jackpot bubbles are ${pct(UPGRADE.giants * (l + 1))} more common`),
+  boost("fatgiant", "Fat giant", 2500, 2, 5, (l) => `A giant pays ${JACKPOT.pays + UPGRADE.fatGiant * (l + 1)} times over (now ${JACKPOT.pays + UPGRADE.fatGiant * l})`),
+  boost("frenzy", "Wild frenzy", 6000, 3, 5, (l) => `A frenzy pays ×${REWARD.frenzyMultiplier + UPGRADE.frenzy * (l + 1)} (now ×${REWARD.frenzyMultiplier + UPGRADE.frenzy * l})`),
   boost("vacuum", "Coin magnet", 300, 1, 3, (l) => `Coins lying on the floor fly to you after ${COIN.vacuumWait[l + 1]} s`),
 ];
 
@@ -300,6 +310,19 @@ export const COIN = {
   vacuumWait: [0, 6, 3, 1],
 };
 
+/** What a level of each of the levelled boosts adds. */
+export const UPGRADE = {
+  /** Richer soap: this much more for every bubble, per level. */
+  value: 0.25,
+  bellows: 0.2,
+  heat: 0.2,
+  gems: 0.2,
+  finale: 0.5,
+  giants: 0.25,
+  fatGiant: 10,
+  frenzy: 0.5,
+};
+
 /** The rare giant bubble. */
 export const JACKPOT = {
   /** One bubble in this many, once a machine is owned. */
@@ -316,7 +339,7 @@ export const STARS = {
   /** Machine tier from which starting over is offered. */
   tier: 2,
   /** Stars for a run are the cube root of its points over this. */
-  per: 40000,
+  per: 2000000,
   /** What each star adds to every bubble's pay. */
   bonus: 0.1,
 };

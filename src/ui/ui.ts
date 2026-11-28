@@ -274,9 +274,9 @@ export class Ui {
       $("collected").textContent = `${g.collected()} / ${UNLOCK_TOTAL}`;
       $("heat-fill").style.width = `${g.heat}%`;
       $("heat").classList.toggle("ready", g.frenzyArmed);
-      $("heat-label").textContent = g.frenzyArmed ? "Frenzy ready: next chain ×2" : g.combo.frenzy && g.combo.chain > 0 ? "Frenzy!" : "Heat";
+      $("heat-label").textContent = g.frenzyArmed ? `Frenzy ready: next chain ×${g.frenzyPay()}` : g.combo.frenzy && g.combo.chain > 0 ? "Frenzy!" : "Heat";
       $("tier-name").textContent = t ? "Tutorial" : TIERS[g.tier].name + (g.stars ? `  ★ ${g.stars}` : "");
-      $("capacity").textContent = `${live} / ${cap} bubbles${g.perSecond() ? ` · ${g.perSecond()} a second` : ""} · ${g.placed()} / ${g.slots()} gadgets out`;
+      $("capacity").textContent = `${live} / ${cap} bubbles${g.perSecond() ? ` · ${+g.perSecond().toFixed(1)} a second` : ""} · ${g.placed()} / ${g.slots()} gadgets out`;
       const full = plan.room === 0;
       // what there is to buy: a count on the shop button and its tabs, and how near the cheapest thing is
       const offers = t ? [] : g.offers();
