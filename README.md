@@ -81,7 +81,7 @@ Headless Chromium without a GPU, 1280 x 760: 60 fps with 150 bubbles and twelve 
 
 ## Credits and licences
 
-- Pop recordings: supplied by the project owner (`public/audio`). Their redistribution licence has not been verified; check it before publishing.
+- Pop recordings (`public/audio`): cut from "Soap bubbles pop" on Pixabay (https://pixabay.com/sound-effects/film-special-effects-soap-bubbles-pop-96873/), used under the Pixabay Content License, which allows use in a game without attribution.
 - Font: Bangers, SIL Open Font License 1.1 (`public/fonts`).
 - klad is source-available software used to make the drawings; it is not part of the game.
 
