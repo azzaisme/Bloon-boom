@@ -2,7 +2,7 @@
   "format": "klad/9",
   "canvas": {
     "width": 1800,
-    "height": 1100,
+    "height": 1300,
     "background": "#0f1226"
   },
   "timeline": {
@@ -39,7 +39,7 @@
               "x": 0.0,
               "y": 0.0,
               "w": 1800.0,
-              "h": 1100.0,
+              "h": 1300.0,
               "fill": {
                 "linear": {
                   "from": [
@@ -48,7 +48,7 @@
                   ],
                   "to": [
                     0.0,
-                    1100.0
+                    1300.0
                   ],
                   "stops": [
                     [
@@ -67,16 +67,16 @@
               "id": "n5",
               "type": "ellipse",
               "cx": 1080.0,
-              "cy": 462.0,
-              "rx": 780.0,
-              "ry": 540.0,
+              "cy": 546.0,
+              "rx": 800.0,
+              "ry": 600.0,
               "fill": {
                 "radial": {
                   "center": [
                     1080.0,
-                    462.0
+                    546.0
                   ],
-                  "radius": 780.0,
+                  "radius": 800.0,
                   "stops": [
                     [
                       0.0,
@@ -93,7 +93,7 @@
             {
               "id": "n6",
               "type": "path",
-              "d": "M0 940 Q900.0 910 1800 940 L1800 1100 L0 1100 Z",
+              "d": "M0 1130 Q900.0 1100 1800 1130 L1800 1300 L0 1300 Z",
               "fill": "#171a35"
             }
           ]
@@ -142,7 +142,7 @@
               "text": "COLOURS + RAINBOW",
               "font": "Bangers-Regular.ttf",
               "x": 1300.0,
-              "y": 252.0,
+              "y": 242.0,
               "size": 28.0,
               "tracking": 2.0,
               "leading": 1.2,
@@ -155,7 +155,7 @@
               "text": "GOLD",
               "font": "Bangers-Regular.ttf",
               "x": 960.0,
-              "y": 480.0,
+              "y": 470.0,
               "size": 28.0,
               "tracking": 2.0,
               "leading": 1.2,
@@ -168,7 +168,7 @@
               "text": "BOMB",
               "font": "Bangers-Regular.ttf",
               "x": 1120.0,
-              "y": 480.0,
+              "y": 470.0,
               "size": 28.0,
               "tracking": 2.0,
               "leading": 1.2,
@@ -181,7 +181,7 @@
               "text": "LIGHTNING",
               "font": "Bangers-Regular.ttf",
               "x": 1280.0,
-              "y": 480.0,
+              "y": 470.0,
               "size": 28.0,
               "tracking": 2.0,
               "leading": 1.2,
@@ -194,7 +194,7 @@
               "text": "BONUS",
               "font": "Bangers-Regular.ttf",
               "x": 1440.0,
-              "y": 480.0,
+              "y": 470.0,
               "size": 28.0,
               "tracking": 2.0,
               "leading": 1.2,
@@ -207,7 +207,7 @@
               "text": "ABOUT TO POP",
               "font": "Bangers-Regular.ttf",
               "x": 1630.0,
-              "y": 480.0,
+              "y": 470.0,
               "size": 28.0,
               "tracking": 2.0,
               "leading": 1.2,
@@ -219,8 +219,8 @@
               "type": "text",
               "text": "PRESSURE SIZES",
               "font": "Bangers-Regular.ttf",
-              "x": 1240.0,
-              "y": 830.0,
+              "x": 1180.0,
+              "y": 770.0,
               "size": 28.0,
               "tracking": 2.0,
               "leading": 1.2,
@@ -232,8 +232,8 @@
               "type": "text",
               "text": "POP",
               "font": "Bangers-Regular.ttf",
-              "x": 1650.0,
-              "y": 850.0,
+              "x": 1630.0,
+              "y": 770.0,
               "size": 28.0,
               "tracking": 2.0,
               "leading": 1.2,
@@ -243,10 +243,10 @@
             {
               "id": "n16",
               "type": "text",
-              "text": "IDLE",
+              "text": "GILDING HOOP",
               "font": "Bangers-Regular.ttf",
-              "x": 190.0,
-              "y": 1022.0,
+              "x": 960.0,
+              "y": 1090.0,
               "size": 28.0,
               "tracking": 2.0,
               "leading": 1.2,
@@ -256,10 +256,49 @@
             {
               "id": "n17",
               "type": "text",
+              "text": "PAINT HOOP",
+              "font": "Bangers-Regular.ttf",
+              "x": 1270.0,
+              "y": 1090.0,
+              "size": 28.0,
+              "tracking": 2.0,
+              "leading": 1.2,
+              "align": "center",
+              "fill": "#a9b0d6"
+            },
+            {
+              "id": "n18",
+              "type": "text",
+              "text": "PUMP HOOP",
+              "font": "Bangers-Regular.ttf",
+              "x": 1580.0,
+              "y": 1090.0,
+              "size": 28.0,
+              "tracking": 2.0,
+              "leading": 1.2,
+              "align": "center",
+              "fill": "#a9b0d6"
+            },
+            {
+              "id": "n19",
+              "type": "text",
+              "text": "IDLE",
+              "font": "Bangers-Regular.ttf",
+              "x": 180.0,
+              "y": 1222.0,
+              "size": 28.0,
+              "tracking": 2.0,
+              "leading": 1.2,
+              "align": "center",
+              "fill": "#a9b0d6"
+            },
+            {
+              "id": "n20",
+              "type": "text",
               "text": "BLOW",
               "font": "Bangers-Regular.ttf",
-              "x": 555.0,
-              "y": 1022.0,
+              "x": 515.0,
+              "y": 1222.0,
               "size": 28.0,
               "tracking": 2.0,
               "leading": 1.2,
