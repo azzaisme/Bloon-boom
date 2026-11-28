@@ -310,6 +310,7 @@ function frame(now: number): void {
         if (f.chain >= 20) slow = 0.3;
       } else if (f.kind === "frenzyReady") audio.chime(9);
       else if (f.kind === "cascadeEnd") ui.showResult(f.result);
+      else if (f.kind === "helped") dirty = true;
       else if (f.kind === "jackpot") {
         if (f.born) audio.chime(11);
         else {

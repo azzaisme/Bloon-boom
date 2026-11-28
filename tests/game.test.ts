@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COIN, FLOW, GADGET, JACKPOT, STARS, RAINBOW, SPIKES, TIERS, UNLOCKS, UNLOCK_TOTAL, WAVE, type Special } from "../src/config/balance";
+import { COIN, FLOW, GADGET, JACKPOT, PERK, STARS, RAINBOW, SPIKES, TIERS, UNLOCKS, UNLOCK_TOTAL, WAVE, type Special } from "../src/config/balance";
 import { Game } from "../src/game/game";
 import { ShuffleBag, Rng } from "../src/game/rng";
 import type { Bubble, Fx } from "../src/game/types";
@@ -748,5 +748,35 @@ describe("the rush", () => {
     expect(offers.every((o) => o.cost > 0)).toBe(true);
     g.wallet = 1e12;
     expect(g.offers().filter((o) => o.cost <= g.wallet).length).toBe(offers.length);
+  });
+
+  it("star perks cost stars, last through a start over and shape the next run", () => {
+    const g = empty();
+    g.stars = 10;
+    expect(g.buyPerk("headstart")).toBe(true); // 2 stars
+    expect(g.buyPerk("colours")).toBe(true); // 1
+    expect(g.buyPerk("pocket")).toBe(true); // 1
+    expect(g.stars).toBe(6);
+    expect(g.starBonus()).toBeCloseTo(1 + 6 * STARS.bonus);
+    expect(g.buyPerk("shine")).toBe(true); // 6
+    expect(g.buyPerk("helper")).toBe(false); // none left
+    g.tier = STARS.tier;
+    g.stats.runPoints = STARS.per * 8;
+    expect(g.rebirth()).toBe(true);
+    expect([g.tier, g.level("colour-1"), g.wallet, g.stars]).toEqual([1, 1, PERK.pocket[1], 2]);
+    expect(g.starBonus()).toBeCloseTo(1 + 2 * (STARS.bonus + PERK.shine));
+    const again = new Game(3);
+    again.setLayout({ x: 0, y: 0, w: 1300, h: 640 }, [{ x: 40, y: 600, dx: 0.5, dy: -0.87 }]);
+    again.load(parseSave(JSON.stringify(g.save({ settings: DEFAULT_SETTINGS, tutorialDone: true })))!);
+    expect(again.perk("headstart")).toBe(1);
+  });
+
+  it("the shop helper buys the cheapest boost by itself", () => {
+    const g = empty();
+    g.perks.helper = 1;
+    g.wallet = 1000;
+    run(g, PERK.helper[1] + 0.5);
+    expect(UNLOCKS.filter((u) => u.group === "boosts").some((u) => g.level(u.id) > 0)).toBe(true);
+    expect(g.wallet).toBeLessThan(1000);
   });
 });

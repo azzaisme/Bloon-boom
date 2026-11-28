@@ -33,6 +33,7 @@ Add `?debug` to the address for a frame-rate readout.
 - **Jackpot bubbles.** About one bubble in 220 from a machine is a giant with a crown of gold rays that pays 50 times over.
 - **Chain bonus.** A chain of 10 or more pays on top when it ends: 1% of what it earned for every pop, up to double, in one coin.
 - **Soap stars.** From the Bubble Generator on, the Machine tab offers to start over. Points, machines and unlocks go; you keep soap stars, the cube root of the run's points over 2,000,000, and each star makes every bubble pay 10% more for good.
+- **Star perks.** After the first start over a ★ tab opens. Stars buy perks that last through every run: start with a machine already built, with colours unlocked or with points in hand; bubbles that ripen faster; a helper that buys the cheapest boost by itself; commoner giants; stars that count for more. A star spent stops adding to pay, so each perk is a trade.
 - **Feel.** The points roll up, picked-up coins fly to them as a number, a jackpot or a chain of 20 or more gets a beat of slow motion, and the rare moments get a banner.
 - **Tutorial.** A new player starts in a practice round of nine steps, in a sandbox that is never saved. Any step can be skipped, and Settings has **Play tutorial** to run it again.
 - **Landscape.** The game is always played in landscape. On a screen held upright the whole page is turned on its side, so turn the phone; short screens get tighter top and bottom bars.

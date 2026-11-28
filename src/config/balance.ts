@@ -323,6 +323,36 @@ export const UPGRADE = {
   frenzy: 0.5,
 };
 
+/** Star perks: bought with soap stars, kept through every start over.  A star spent no longer adds to pay, so each is a choice. */
+export interface Perk {
+  id: string;
+  name: string;
+  /** Stars each level costs. */
+  costs: number[];
+  describe: (level: number) => string;
+}
+
+export const PERK = {
+  /** Points a run starts with, per level of Pocket money. */
+  pocket: [0, 500, 5000, 100000, 2000000],
+  /** How much faster bubbles ripen, per level of Old soap. */
+  ripen: 0.2,
+  /** Seconds between the helper's purchases, by level. */
+  helper: [0, 6, 2, 0.5],
+  /** What a level of Star shine adds to each star's bonus. */
+  shine: 0.02,
+};
+
+export const PERKS: Perk[] = [
+  { id: "headstart", name: "Head start", costs: [2, 6, 20], describe: (l) => `A new run starts with the ${["Bubble Blower", "Bubble Generator", "Bubble Factory"][l]} already built` },
+  { id: "colours", name: "Dyed in the wool", costs: [1, 2, 4, 8, 16], describe: (l) => `A new run starts with ${l + 1} colour${l ? "s" : ""} unlocked` },
+  { id: "pocket", name: "Pocket money", costs: [1, 3, 8, 20], describe: (l) => `A new run starts with ${PERK.pocket[l + 1].toLocaleString("en")} points` },
+  { id: "oldsoap", name: "Old soap", costs: [2, 4, 8, 14, 22], describe: (l) => `Bubbles ripen ${Math.round(PERK.ripen * (l + 1) * 100)}% faster, in every run` },
+  { id: "helper", name: "Shop helper", costs: [5, 12, 25], describe: (l) => `A helper buys the cheapest boost for you every ${PERK.helper[l + 1]} s` },
+  { id: "giantseed", name: "Giant seed", costs: [4, 10, 18], describe: (l) => `Giant jackpot bubbles are ${["twice", "three times", "four times"][l]} as common` },
+  { id: "shine", name: "Star shine", costs: [6, 12, 20, 30, 45], describe: (l) => `Each star you keep adds ${Math.round((STARS.bonus + PERK.shine * (l + 1)) * 100)}% to every bubble's pay` },
+];
+
 /** The rare giant bubble. */
 export const JACKPOT = {
   /** One bubble in this many, once a machine is owned. */

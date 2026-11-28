@@ -1,5 +1,5 @@
 import {
-  BUBBLE, COIN, COLOURS, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, JACKPOT, UPGRADE, CHAIN_BONUS, STARS, REWARD, SPIKES, TANK_PER_LEVEL, TIERS,
+  BUBBLE, COIN, COLOURS, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, JACKPOT, UPGRADE, PERK, PERKS, CHAIN_BONUS, STARS, REWARD, SPIKES, TANK_PER_LEVEL, TIERS,
   UNLOCKS, WAVE, colourValue, type HoopType, type Special, type Unlock,
 } from "../config/balance";
 import { Rng } from "./rng";
@@ -37,6 +37,9 @@ export class Game {
   stats: Stats = { lifetimePops: 0, lifetimePoints: 0, bestChain: 0, bestBubble: 0, runPoints: 0, rebirths: 0 };
   /** Soap stars: kept through every start over, each adds to every bubble's pay. */
   stars = 0;
+  /** Star perks bought: kept through every start over. */
+  perks: Record<string, number> = {};
+  private helperTimer = 0;
   arena: Arena = { x: 0, y: 0, w: 1300, h: 640 };
   nozzles: Nozzle[] = [{ x: 0, y: 320, dx: 0.8, dy: -0.6 }];
   time = 0;
@@ -185,7 +188,7 @@ export class Game {
     }
     const b = this.make(r, colour, special);
     // once in a long while a machine blows a giant
-    if (this.tier > 0 && this.rng.next() < (1 + UPGRADE.giants * this.level("giants")) / JACKPOT.oneIn) {
+    if (this.tier > 0 && this.rng.next() < ((1 + UPGRADE.giants * this.level("giants")) * (1 + this.perk("giantseed"))) / JACKPOT.oneIn) {
       b.jackpot = true;
       b.r *= JACKPOT.radius;
     }
@@ -289,6 +292,7 @@ export class Game {
     }
     this.physics(h);
     this.fall(h);
+    this.help(h);
     this.touchGadgets(h);
     this.edges();
     while (this.queue.length && this.queue[0].t <= this.time) this.run(this.queue.shift()!);
@@ -699,7 +703,7 @@ export class Game {
   /** What a long life is worth: the multiplier for a bubble of this age. */
   ripeness(age: number): number {
     const cap = FLOW.ripeCap + FLOW.ripeCapPerLevel * this.level("patience");
-    return Math.min(cap, 1 + FLOW.ripenRate * (1 + FLOW.ripenPerLevel * this.level("ripening")) * age);
+    return Math.min(cap, 1 + FLOW.ripenRate * (1 + FLOW.ripenPerLevel * this.level("ripening")) * (1 + PERK.ripen * this.perk("oldsoap")) * age);
   }
 
   /** Pop the bubble at a point as a wave would.  The player has no way to do this: it is for tests and recordings. */
@@ -947,7 +951,7 @@ export class Game {
 
   /** What every bubble's pay is multiplied by, for the stars owned. */
   starBonus(): number {
-    return 1 + STARS.bonus * this.stars;
+    return 1 + (STARS.bonus + PERK.shine * this.perk("shine")) * this.stars;
   }
 
   /** Stars this run has earned so far: more than are owned only once the run has outdone the last. */
@@ -977,7 +981,47 @@ export class Game {
     this.combo.chain = 0;
     this.producing = false;
     this.toEmit = 0;
+    this.startRun();
     return true;
+  }
+
+  /** What the star perks give a run at its start. */
+  private startRun(): void {
+    this.tier = Math.max(this.tier, this.perk("headstart"));
+    for (let c = 1; c <= this.perk("colours"); c++) this.unlocks[`colour-${c}`] = 1;
+    this.wallet = Math.max(this.wallet, PERK.pocket[this.perk("pocket")]);
+  }
+
+  perk(id: string): number {
+    return this.perks[id] ?? 0;
+  }
+
+  /** Stars the next level of a perk costs; null at its top. */
+  perkCost(id: string): number | null {
+    const p = PERKS.find((o) => o.id === id);
+    return p && this.perk(id) < p.costs.length ? p.costs[this.perk(id)] : null;
+  }
+
+  /** Spend stars on a perk.  A star spent stops adding to pay. */
+  buyPerk(id: string): boolean {
+    const cost = this.perkCost(id);
+    if (cost === null || this.stars < cost) return false;
+    this.stars -= cost;
+    this.perks[id] = this.perk(id) + 1;
+    return true;
+  }
+
+  /** The shop helper: every so often it buys the cheapest boost that can be afforded. */
+  private help(h: number): void {
+    const wait = PERK.helper[this.perk("helper")];
+    if (!wait || (this.helperTimer += h) < wait) return;
+    this.helperTimer = 0;
+    let best: Unlock | undefined;
+    for (const u of UNLOCKS) {
+      if (u.group !== "boosts" || !this.available(u) || this.level(u.id) >= u.max) continue;
+      if (!best || this.cost(u) < this.cost(best)) best = u;
+    }
+    if (best && this.cost(best) <= this.wallet && this.buy(best.id)) this.fx.push({ kind: "helped", name: best.name });
   }
 
   collected(): number {
@@ -1078,7 +1122,7 @@ export class Game {
     return {
       v: 2, wallet: this.wallet, loose: this.loose(), tier: this.tier, spikes: this.spikes, unlocks: { ...this.unlocks },
       gadgets: this.gadgets.map(({ unlock, fx, fy, fx2, fy2, angle, colour, stowed }) => ({ unlock, fx, fy, fx2, fy2, angle, colour, stowed })),
-      pressure: this.pressure, heat: this.heat, frenzyArmed: this.frenzyArmed, stats: { ...this.stats }, stars: this.stars, ...extra,
+      pressure: this.pressure, heat: this.heat, frenzyArmed: this.frenzyArmed, stats: { ...this.stats }, stars: this.stars, perks: { ...this.perks }, ...extra,
     };
   }
 
@@ -1104,6 +1148,7 @@ export class Game {
     this.frenzyArmed = d.frenzyArmed;
     this.stats = { ...d.stats };
     this.stars = d.stars ?? 0;
+    this.perks = { ...(d.perks ?? {}) };
     this.gadgets = [];
     this.nextGadgetId = 0;
     for (const u of UNLOCKS) {

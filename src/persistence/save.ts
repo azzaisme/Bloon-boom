@@ -1,4 +1,4 @@
-import { UNLOCKS } from "../config/balance";
+import { PERKS, UNLOCKS } from "../config/balance";
 import type { SaveData, Settings } from "../game/types";
 
 export const SAVE_KEY = "popfinity.save";
@@ -66,6 +66,7 @@ export function parseSave(raw: string | null): SaveData | null {
       rebirths: Math.floor(num(st.rebirths, 0)),
     },
     stars: Math.floor(num(d.stars, 0)),
+    perks: Object.fromEntries(PERKS.map((p) => [p.id, Math.floor(num(obj(d.perks)[p.id], 0, 0, p.costs.length))]).filter(([, l]) => (l as number) > 0)),
     settings: {
       volume: num(se.volume, DEFAULT_SETTINGS.volume, 0, 1),
       muted: se.muted === true,

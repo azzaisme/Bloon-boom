@@ -387,3 +387,6 @@ body.rotated #app {
 #banner.show { animation: banner 1.5s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
 @keyframes banner { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(-6deg); } 18% { opacity: 1; transform: translate(-50%, -50%) scale(1.1) rotate(2deg); } 30% { transform: translate(-50%, -50%) scale(1) rotate(-1deg); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -70%) scale(1); } }
 @media (prefers-reduced-motion: reduce) { [data-badge]::after, #goal.ready #goal-fill, #points-stat.bump #wallet { animation: none; } }
+.tab[hidden] { display: none; }
+#stars-tab { flex: 0 0 40px; color: var(--yellow); font-size: 18px; }
+#stars-tab[aria-selected="true"] { color: #b87400; }

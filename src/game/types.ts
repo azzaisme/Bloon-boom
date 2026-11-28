@@ -119,7 +119,8 @@ export type Fx =
   | { kind: "frenzyReady" }
   | { kind: "cascadeEnd"; result: CascadeResult }
   | { kind: "jackpot"; x: number; y: number; points: number; born: boolean }
-  | { kind: "bonus"; x: number; y: number; points: number; chain: number };
+  | { kind: "bonus"; x: number; y: number; points: number; chain: number }
+  | { kind: "helped"; name: string };
 
 export interface Stats {
   lifetimePops: number;
@@ -148,6 +149,8 @@ export interface SaveData {
   stats: Stats;
   /** Soap stars kept through every start over. */
   stars: number;
+  /** Star perks bought, by id and level. */
+  perks: Record<string, number>;
   settings: Settings;
   tutorialDone: boolean;
 }

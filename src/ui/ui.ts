@@ -1,4 +1,4 @@
-import { SPIKES, STARS, TIERS, UNLOCKS, UNLOCK_TOTAL, type UnlockGroup } from "../config/balance";
+import { PERKS, SPIKES, STARS, TIERS, UNLOCKS, UNLOCK_TOTAL, type UnlockGroup } from "../config/balance";
 import type { Game } from "../game/game";
 import type { CascadeResult, Settings } from "../game/types";
 
@@ -24,7 +24,7 @@ export interface UiHooks {
   menuNote(): string;
 }
 
-type Tab = "machine" | UnlockGroup;
+type Tab = "machine" | UnlockGroup | "stars";
 
 export interface TutorView {
   step: number;
@@ -193,6 +193,8 @@ export class Ui {
         const gain = g.starsWaiting();
         if (g.rebirth()) this.hooks.onRebirth(gain);
       }
+    } else if (act === "perk") {
+      if (g.buyPerk(id)) this.hooks.onBought("unlock");
     } else if (act === "stow") {
       const gadget = g.gadgets.find((o) => o.unlock === id);
       if (gadget && g.toggleStow(gadget.id)) this.hooks.onStow();
@@ -282,8 +284,10 @@ export class Ui {
       const offers = t ? [] : g.offers();
       const can = offers.filter((o) => o.cost <= g.wallet);
       const badge = (el: HTMLElement, n: number) => (n ? el.setAttribute("data-badge", String(n)) : el.removeAttribute("data-badge"));
+      const perks = PERKS.filter((p) => { const c = g.perkCost(p.id); return c !== null && c <= g.stars; }).length;
       badge($("open-shop"), can.length);
-      document.querySelectorAll<HTMLElement>(".tab").forEach((el) => badge(el, can.filter((o) => o.tab === el.dataset.tab).length));
+      document.querySelectorAll<HTMLElement>(".tab").forEach((el) => badge(el, el.dataset.tab === "stars" ? perks : can.filter((o) => o.tab === el.dataset.tab).length));
+      $("stars-tab").hidden = g.stars === 0 && g.stats.rebirths === 0;
       const goal = offers.reduce<(typeof offers)[number] | null>((a, o) => (!a || o.cost < a.cost ? o : a), null);
       const near = goal ? Math.min(1, g.wallet / goal.cost) : 0;
       $("goal-fill").style.width = `${near * 100}%`;
@@ -317,7 +321,7 @@ export class Ui {
 
   private renderShop(): void {
     const g = this.game;
-    const key = [this.tab, g.wallet, g.tier, g.spikes, g.stars, g.starsWaiting(), performance.now() < this.rebirthArmed, g.placed(), ...UNLOCKS.map((u) => g.level(u.id)), ...g.gadgets.map((o) => (o.stowed ? 1 : 0))].join("|");
+    const key = [this.tab, ...PERKS.map((p) => g.perk(p.id)), g.wallet, g.tier, g.spikes, g.stars, g.starsWaiting(), performance.now() < this.rebirthArmed, g.placed(), ...UNLOCKS.map((u) => g.level(u.id)), ...g.gadgets.map((o) => (o.stowed ? 1 : 0))].join("|");
     if (key === this.shopKey) return;
     this.shopKey = key;
     document.querySelectorAll<HTMLButtonElement>(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === this.tab)));
@@ -348,11 +352,20 @@ export class Ui {
         const after = 1 + STARS.bonus * (g.stars + gain);
         out.push(item("Soap stars", g.stars ? `★ ${g.stars} · every bubble pays ×${g.starBonus().toFixed(1)}` : "start over, stronger",
           gain > 0
-            ? `Start over now for ${gain} soap star${gain === 1 ? "" : "s"}: every bubble then pays ×${after.toFixed(1)}, for good. Points, machines and everything unlocked start again. The more you earn first, the more stars.`
+            ? `Start over now for ${gain} soap star${gain === 1 ? "" : "s"}: every bubble then pays ×${after.toFixed(1)}, for good. Points, machines and everything unlocked start again. The more you earn first, the more stars. Stars can also be spent on perks that last, in the ★ tab.`
             : g.tier < STARS.tier ? `Reach the ${TIERS[STARS.tier].name} to earn more stars.` : "Earn more points this run to earn a star.",
           `<button class="btn small ${gain > 0 ? "can" : ""}" data-act="rebirth" ${gain > 0 ? "" : "disabled"}>${armed ? "Sure?" : gain > 0 ? `+${gain} ★` : "0 ★"}</button>`, "stars"));
       }
       out.push(`<p class="note">Unlocked ${g.collected()} of ${UNLOCK_TOTAL}. Best single bubble: ${fmt(g.stats.bestBubble)} points.</p>`);
+    } else if (this.tab === "stars") {
+      out.push(`<p class="note">You hold ★ ${g.stars}: every bubble pays ×${g.starBonus().toFixed(2)}. Perks cost stars and last through every start over. A star you spend stops adding to pay, so choose.</p>`);
+      for (const p of PERKS) {
+        const l = g.perk(p.id);
+        const cost = g.perkCost(p.id);
+        out.push(item(p.name, `level ${l} of ${p.costs.length}`, cost === null ? "At its best." : p.describe(l),
+          cost === null ? `<button class="btn small" disabled>Max</button>`
+            : `<button class="btn small ${g.stars >= cost ? "can" : ""}" data-act="perk" data-id="${p.id}" ${g.stars >= cost ? "" : "disabled"}>${cost} ★</button>`, l ? "owned" : ""));
+      }
     } else {
       const notes: Record<UnlockGroup, string> = {
         types: "Bubbles start clear. Each colour you unlock pays double the one before, but splits the batch: a wave only pops its own colour. Power bubbles have the shape of their power.",
