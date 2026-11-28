@@ -70,6 +70,8 @@ export function parseSave(raw: string | null): SaveData | null {
       jackpots: Math.floor(num(st.jackpots, 0)),
     },
     stars: Math.floor(num(d.stars, 0)),
+    bet: obj(d.bet).stars ? { stars: Math.floor(num(obj(d.bet).stars, 0, 0, 5)), tier: Math.floor(num(obj(d.bet).tier, 2, 1, TIERS.length - 1)), by: num(obj(d.bet).by, 0, 0, 86400) } : null,
+    runTime: num(d.runTime, 0, 0),
     achieved: Array.isArray(d.achieved) ? ACHIEVEMENTS.map((a) => a.id).filter((id) => (d.achieved as unknown[]).includes(id)) : [],
     perks: Object.fromEntries(PERKS.map((p) => [p.id, Math.floor(num(obj(d.perks)[p.id], 0, 0, p.costs.length))]).filter(([, l]) => (l as number) > 0)),
     settings: {

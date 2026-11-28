@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COIN, FLOW, GADGET, GRID, JACKPOT, LATE, PERK, STARS, RAINBOW, SPIKES, TIERS, UNLOCKS, UNLOCK_TOTAL, WAVE, type Special } from "../src/config/balance";
+import { COIN, FLOW, GADGET, GRID, RISK, WHEEL, JACKPOT, LATE, PERK, STARS, RAINBOW, SPIKES, TIERS, UNLOCKS, UNLOCK_TOTAL, WAVE, type Special } from "../src/config/balance";
 import { Game } from "../src/game/game";
 import { ShuffleBag, Rng } from "../src/game/rng";
 import type { Bubble, Fx } from "../src/game/types";
@@ -20,6 +20,7 @@ function empty(seed = 1): Game {
   g.setLayout({ x: 0, y: 0, w: 1300, h: 640 }, [{ x: 40, y: 600, dx: 0.5, dy: -0.87 }]);
   g.feats = false;
   g.auto = false; // these tests place their own bubbles; the machine's own blowing has its tests below
+  g.risk = false; // and the sun's grudge has its own tests
   return g;
 }
 
@@ -460,7 +461,7 @@ describe("the spike wall", () => {
 
 describe("unlockables", () => {
   it("there are fifty-six, with nine shaped bubble types and the rainbow", () => {
-    expect(UNLOCK_TOTAL).toBe(76);
+    expect(UNLOCK_TOTAL).toBe(80);
     expect(new Set(UNLOCKS.map((u) => u.id)).size).toBe(UNLOCKS.length);
     expect(UNLOCKS.filter((u) => u.group === "types").length).toBe(15);
   });
@@ -896,5 +897,166 @@ describe("the rush", () => {
     run(g, 1);
     expect(g.bubbles.every((b) => b.age >= LATE.bornAge)).toBe(true);
     expect(TIERS.length).toBe(9);
+  });
+});
+
+describe("out to get you", () => {
+  const menaced = (seed = 3) => {
+    const g = empty(seed);
+    g.risk = true;
+    g.tier = 3;
+    return g;
+  };
+
+  it("leaves the wand alone", () => {
+    const g = empty();
+    g.risk = true;
+    put(g, 600, 300, 0);
+    run(g, 5);
+    expect(g.menacing()).toBe(false);
+    expect(g.grudge).toBe(0);
+  });
+
+  it("a bubble left too long after it has ripened bursts for nothing", () => {
+    const g = menaced();
+    const b = put(g, 600, 300, 0);
+    b.age = 60;
+    g.grudge = -100; // no tantrum in the way
+    const fx: Fx[] = [];
+    for (let i = 0; i < (RISK.overripe + 1) * 60 && b.life === "live"; i++) {
+      b.x = 600; b.y = 300; b.vx = 0; b.vy = 0; b.age = 60;
+      g.tick(1 / 60);
+      fx.push(...g.fx.splice(0));
+    }
+    expect(fx.some((f) => f.kind === "dud" && f.why === "overripe")).toBe(true);
+    expect(pops(fx).length).toBe(0);
+    expect(g.coins.length).toBe(0);
+  });
+
+  it("the grudge fills while bubbles fly, warns, then the sun throws a tantrum and offers its wheel", () => {
+    const g = menaced();
+    const fx: Fx[] = [];
+    for (let i = 0; i < (RISK.grudgeSeconds + RISK.warn + RISK.gustSeconds + 3) * 60; i++) {
+      if (g.liveCount() === 0) put(g, 300, 300, 0);
+      g.tick(1 / 60);
+      fx.push(...g.fx.splice(0));
+    }
+    const phases = fx.filter((f): f is Extract<Fx, { kind: "tantrum" }> => f.kind === "tantrum").map((f) => f.phase);
+    expect(phases.slice(0, 3)).toEqual(["warn", "start", "end"]);
+    expect(g.wheelLeft).toBeGreaterThan(0);
+  });
+
+  it("sunburn spares what an umbrella shades", () => {
+    const g = menaced();
+    g.wallet = 1e12;
+    g.buy("umbrella");
+    const u = g.gadgetPos(g.gadgets[0]);
+    const shaded = put(g, u.x + 30, u.y, 0);
+    const bare = put(g, u.x + 600, u.y, 0);
+    shaded.age = 10;
+    bare.age = 30; // the ripest go first
+    g.tantrum = { what: "burn", warn: 0.01, left: 1, ax: 0, ay: 0 };
+    g.tick(1 / 60);
+    g.tick(1 / 60);
+    expect(shaded.life).toBe("live");
+    expect(bare.life).toBe("popped");
+    expect(g.coins.length).toBe(0);
+  });
+
+  it("the wheel stakes a quarter, pays by its slice and calms the sun", () => {
+    const g = menaced(8);
+    g.wallet = 1000;
+    g.grudge = 0.8;
+    expect(g.spin()).toBe(null); // not on offer
+    g.wheelLeft = 5;
+    const r = g.spin()!;
+    expect(r.stake).toBe(250);
+    expect(r.won).toBe(Math.round(250 * WHEEL[r.slice].pay));
+    expect(g.wallet).toBe(750 + r.won);
+    expect(g.grudge).toBeCloseTo(0.4);
+    expect(g.spin()).toBe(null);
+    expect(WHEEL.reduce((n, w) => n + w.weight, 0)).toBe(100);
+  });
+
+  it("a flip is double or nothing with points in hand, at most five times", () => {
+    const g = menaced();
+    g.wallet = 100;
+    g.flipOffer = { stake: 40, flips: 0, left: 5 };
+    const won = g.flip()!;
+    expect(g.wallet).toBe(won ? 140 : 60);
+    expect(g.flipOffer === null).toBe(!won);
+    if (won) expect(g.flipOffer!.stake).toBe(80);
+  });
+
+  it("a dare stakes a tenth and pays three times over when the pops are made", () => {
+    const g = menaced();
+    g.wallet = 1000;
+    g.dare = { on: false, left: 10, pops: 2, stake: 100 };
+    expect(g.answerDare(true)).toBe(true);
+    expect(g.wallet).toBe(900);
+    put(g, 300, 300, 0);
+    put(g, 330, 300, 0);
+    g.popAt(300, 300);
+    const fx = run(g, 2);
+    expect(fx.some((f) => f.kind === "dare" && f.phase === "won")).toBe(true);
+    expect(g.wallet).toBe(900 + 100 * RISK.darePays);
+  });
+
+  it("turning a dare down annoys the sun", () => {
+    const g = menaced();
+    g.dare = { on: false, left: 10, pops: 30, stake: 100 };
+    g.answerDare(false);
+    expect(g.grudge).toBeCloseTo(RISK.dareRefuse);
+    expect(g.dare).toBe(null);
+  });
+
+  it("a sleeping gadget does nothing until it is tapped", () => {
+    const g = menaced();
+    g.wallet = 1e12;
+    g.buy("toaster");
+    const t = g.gadgets[0];
+    t.asleep = true;
+    const p = g.gadgetPos(t);
+    const b = put(g, p.x, p.y, 0);
+    const age = b.age;
+    g.tick(1 / 60);
+    expect(b.age).toBeLessThan(age + 1);
+    expect(g.tapGadget(t.id)).toBe(true);
+    expect(t.asleep).toBe(false);
+  });
+
+  it("dice and slot machine change what a bubble is worth, once", () => {
+    const g = menaced();
+    g.wallet = 1e12;
+    g.buy("dice");
+    const p = g.gadgetPos(g.gadgets[0]);
+    const b = put(g, p.x, p.y, 0);
+    const fx = run(g, 0.05);
+    const roll = fx.find((f): f is Extract<Fx, { kind: "roll" }> => f.kind === "roll")!;
+    expect(b.luck).toBe(RISK.dice[Number(roll.text) - 1]);
+    const luck = b.luck;
+    b.x = p.x; b.y = p.y;
+    run(g, 0.05);
+    expect(b.luck).toBe(luck);
+    expect(RISK.dice.reduce((n, v) => n + v, 0) / 6).toBe(1);
+  });
+
+  it("a bet on a fresh run pays double if the machine is reached in time, and is lost if not", () => {
+    for (const reach of [true, false]) {
+      const g = menaced();
+      g.stars = 8;
+      g.stats.runPoints = 1e9;
+      const before = g.stars + g.starsWaiting();
+      const stake = g.betStake();
+      expect(stake).toBeGreaterThan(0);
+      expect(g.rebirthWithBet()).toBe(true);
+      expect(g.stars).toBe(before - stake);
+      g.tier = 1;
+      if (reach) g.tier = g.bet!.tier;
+      else g.runTime = RISK.betMinutes * 60 + 1;
+      const fx = run(g, 0.1);
+      expect(fx.some((f) => f.kind === "bet" && f.won === reach)).toBe(true);
+      expect(g.stars).toBe(before - stake + (reach ? stake * 2 : 0));
+    }
   });
 });

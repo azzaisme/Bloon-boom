@@ -77,7 +77,8 @@ export class Tutorial {
 
   constructor(seed = 7) {
     this.game = new Game(seed);
-    this.game.feats = false; // the sandbox pays no achievements
+    this.game.feats = false;
+    this.game.risk = false; // the sandbox pays no achievements
     this.enter();
   }
 

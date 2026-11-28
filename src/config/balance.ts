@@ -143,7 +143,75 @@ export const POWER = {
 };
 
 export type HoopType = "paint" | "pump" | "star" | "gilding" | "fuse" | "spark" | "heart" | "twin" | "clock" | "magnet" | "ghost" | "rainbow";
-export type GadgetKind = "fan" | "dumbfan" | "dryer" | "duck" | "trampoline" | "banana" | "cat" | "toaster" | "cushion" | "pig" | "disco" | "gnome" | "bumper" | "wall" | "vortex" | "portal" | "lamp" | "freezer" | "cactus" | "hoop";
+export type GadgetKind = "fan" | "dumbfan" | "slot" | "dice" | "umbrella" | "scarecrow" | "dryer" | "duck" | "trampoline" | "banana" | "cat" | "toaster" | "cushion" | "pig" | "disco" | "gnome" | "bumper" | "wall" | "vortex" | "portal" | "lamp" | "freezer" | "cactus" | "hoop";
+
+/**
+ * The game is out to get you.  The sun bears a grudge that fills while bubbles are in the air; when it is full the sun
+ * throws a tantrum.  Nothing here takes a machine or an unlock: it costs what you were about to earn, or a stake you chose.
+ */
+export const RISK = {
+  /** Nothing is out to get you until the first machine is built. */
+  fromTier: 1,
+  /** A bubble that has ripened all it can bursts for nothing this many seconds later; it shakes for the last few. */
+  overripe: 12,
+  overripeWarn: 6,
+  /** Seconds of bubbles in the air to fill the grudge, and the warning before a tantrum lands. */
+  grudgeSeconds: 55,
+  warn: 2.5,
+  /** A gust shoves every bubble one way for this long. */
+  gustSeconds: 3.5,
+  gustForce: 900,
+  /** Sunburn bursts this share of the bubbles for nothing, ripest first, unless an umbrella shades them. */
+  burnShare: 0.3,
+  burnTier: 2,
+  umbrellaRadius: 130,
+  /** A crow eats this share of the coins lying on the floor; a scarecrow halves it. */
+  crowShare: 0.35,
+  crowTier: 2,
+  /** Sabotage puts a gadget to sleep until it is tapped. */
+  napTier: 3,
+  /** A dare: pop this many in this long.  The stake is this share of your points; winning pays it back this many times. */
+  dareEvery: 150,
+  dareAnswer: 12,
+  dareSeconds: 20,
+  darePops: 30,
+  dareStake: 0.1,
+  darePays: 3,
+  /** Saying no to the sun annoys it this much. */
+  dareRefuse: 0.3,
+  /** The wheel is offered for this long after a tantrum; the stake is this share of your points; a spin calms the sun. */
+  wheelSeconds: 14,
+  wheelStake: 0.25,
+  wheelCalm: 0.5,
+  /** A chain's bonus can be flipped for, double or nothing, this many times. */
+  flipSeconds: 7,
+  flipMax: 5,
+  /** One bubble in this many is a mystery: it pays this many times over, or nothing and takes its neighbours with it. */
+  mysteryOneIn: 50,
+  mysteryTier: 2,
+  mysteryPays: 20,
+  /** The slot machine: one pull in this many is three of a kind. */
+  slotOneIn: 12,
+  slotPays: 5,
+  slotCosts: 0.7,
+  /** The dice: what each face does to a bubble's worth. */
+  dice: [0, 0.5, 1, 1, 1.5, 2],
+  /** A bet on a fresh run: reach this machine within this many minutes.  Up to this share of your stars, and no more than this. */
+  betTier: 2,
+  betMinutes: 8,
+  betShare: 0.25,
+  betMax: 5,
+};
+
+/** The sun's wheel: the chance of each slice is its weight out of the total, and it is shown. */
+export const WHEEL = [
+  { id: "double", name: "Double", weight: 30, pay: 2 },
+  { id: "lose", name: "Nothing", weight: 35, pay: 0 },
+  { id: "half", name: "Half again", weight: 10, pay: 1.5 },
+  { id: "triple", name: "Triple", weight: 10, pay: 3 },
+  { id: "nap", name: "Stake back, a gadget naps", weight: 10, pay: 1 },
+  { id: "star", name: "Stake back and a star", weight: 5, pay: 1 },
+] as const;
 
 /** Gadgets stand on a grid across the arena, one to a square: this many squares across and down. */
 export const GRID = { cols: 12, rows: 6 };
@@ -303,6 +371,10 @@ export const UNLOCKS: Unlock[] = [
   gadget("cactus", "cactus", "Cactus", 500, 2, 4, "Pops whatever touches it, to set off a chain where you want one."),
   gadget("vortex", "vortex", "Whirlpool", 800, 2, 4, "Bubbles circle it for a while before the breeze wins."),
   gadget("lamp", "lamp", "Sun lamp", 5000, 3, 4, "Bubbles in its light ripen three times as fast."),
+  gadget("dice", "dice", "Loaded dice", 3000, 2, 3, "Rolls for each bubble once. A one makes it worthless, a six doubles it. On average, nothing changes."),
+  gadget("umbrella", "umbrella", "Umbrella", 5000, 2, 3, "Bubbles in its shade cannot be sunburnt."),
+  gadget("scarecrow", "scarecrow", "Scarecrow", 5000, 2, 2, "While it is out, crows eat half as many coins."),
+  gadget("slot", "slot", "Slot machine", 15000, 3, 3, "Each bubble pulls the lever once. One pull in twelve is three of a kind and pays five times over; the rest cost the bubble 30% of its worth."),
   gadget("cushion", "cushion", "Whoopee cushion", 4000, 3, 3, "Sit a bubble on it and it lets rip: everything nearby is blown outwards."),
   gadget("pig", "pig", "Piggy bank", 9000, 3, 3, "The first time a bubble bumps it, a coin worth a quarter of the bubble falls out. The bubble flies on."),
   gadget("disco", "disco", "Disco ball", 20000, 3, 3, "Bubbles that drift into its light come out some other colour. Which one is anybody's guess."),

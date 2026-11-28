@@ -1,9 +1,9 @@
 import {
-  BUBBLE, COIN, COLOURS, FLOW, GADGET, GRID, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, JACKPOT, UPGRADE, PERK, PERKS, TYPE, ACHIEVEMENTS, LATE, type Achievement, CHAIN_BONUS, STARS, REWARD, SPIKES, TANK_PER_LEVEL, TIERS,
+  BUBBLE, COIN, COLOURS, FLOW, GADGET, GRID, RISK, WHEEL, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, JACKPOT, UPGRADE, PERK, PERKS, TYPE, ACHIEVEMENTS, LATE, type Achievement, CHAIN_BONUS, STARS, REWARD, SPIKES, TANK_PER_LEVEL, TIERS,
   UNLOCKS, WAVE, colourValue, type HoopType, type Special, type Unlock,
 } from "../config/balance";
 import { Rng } from "./rng";
-import type { Arena, Bubble, Coin, CascadeEvent, CascadeResult, Cause, Fx, Gadget, Nozzle, SaveData, Stats } from "./types";
+import type { Tantrum, Arena, Bubble, Coin, CascadeEvent, CascadeResult, Cause, Fx, Gadget, Nozzle, SaveData, Stats } from "./types";
 
 export const MILESTONES = [5, 10, 20, 35, 50, 75, 100];
 
@@ -14,7 +14,7 @@ const HOOP_SPECIAL: Partial<Record<HoopType, Special>> = {
 };
 
 /** The once-only gadgets: a bubble carries one bit for each that has had its turn with it. */
-const MET = { duck: 1, toaster: 2, disco: 4, pig: 8 };
+const MET = { duck: 1, toaster: 2, disco: 4, pig: 8, slot: 16, dice: 32 };
 /** A bit for each kind of hoop, so a bubble remembers which it has been through however many gadgets there are. */
 const HOOP_BIT: Record<string, number> = Object.fromEntries(UNLOCKS.filter((u) => u.hoop).map((u, i) => [u.hoop!, i]));
 
@@ -73,6 +73,21 @@ export class Game {
   /** Seconds until the machine blows its next bubble by itself, and how many it has blown since the hoops were last charged. */
   /** Off, the machine blows nothing by itself: for tests and recordings that count bubbles. */
   auto = true;
+  /** Whether the game is out to get you: off in tests that are about something else. */
+  risk = true;
+  /** 0 to 1: how annoyed the sun is.  Full, it throws a tantrum. */
+  grudge = 0;
+  tantrum: { what: Tantrum; warn: number; left: number; ax: number; ay: number } | null = null;
+  /** The sun's dare: offered, then on, with the pops still needed and the points staked. */
+  dare: { on: boolean; left: number; pops: number; stake: number } | null = null;
+  private dareTimer = 0;
+  /** Seconds the wheel is still on offer. */
+  wheelLeft = 0;
+  /** A chain's bonus that can still be flipped for: the stake doubles with every win. */
+  flipOffer: { stake: number; flips: number; left: number } | null = null;
+  /** Stars staked on reaching a machine within some seconds of this run. */
+  bet: { stars: number; tier: number; by: number } | null = null;
+  runTime = 0;
   private autoTimer = 0;
   private autoCount = 0;
   private emitNozzle = 0;
@@ -203,6 +218,7 @@ export class Game {
     }
     const b = this.make(r, colour, special);
     if (this.tier >= LATE.foundry) b.age = LATE.bornAge;
+    if (this.risk && this.tier >= RISK.mysteryTier && special === "normal" && this.rng.next() < 1 / RISK.mysteryOneIn) b.mystery = true;
     // once in a long while a machine blows a giant
     if (this.tier > 0 && this.rng.next() < ((1 + UPGRADE.giants * this.level("giants")) * (1 + this.perk("giantseed")) * (this.tier >= LATE.infinity ? LATE.giants : 1)) / JACKPOT.oneIn) {
       b.jackpot = true;
@@ -308,6 +324,7 @@ export class Game {
     }
     this.physics(h);
     this.fall(h);
+    this.menace(h);
     this.help(h);
     if (this.feats && (this.featTimer += h) >= 0.5) {
       this.featTimer = 0;
@@ -406,7 +423,7 @@ export class Game {
     }
     // forces from the gadgets
     for (const g of this.gadgets) {
-      if (g.stowed) continue;
+      if (g.stowed || g.asleep) continue;
       const gx = a.x + g.fx * a.w;
       const gy = a.y + g.fy * a.h;
       if (g.kind === "fan" || g.kind === "dumbfan" || g.kind === "dryer") {
@@ -449,12 +466,21 @@ export class Game {
       let rate = b.special === "clock" ? POWER.clockRate + TYPE.clockRate * this.extra("clock") : 1;
       let slow = 1;
       for (const g of this.gadgets) {
-        if (g.stowed || (g.kind !== "lamp" && g.kind !== "freezer")) continue;
+        if (g.stowed || g.asleep || (g.kind !== "lamp" && g.kind !== "freezer")) continue;
         const d = Math.hypot(b.x - (a.x + g.fx * a.w), b.y - (a.y + g.fy * a.h));
         if (g.kind === "lamp" && d < GADGET.lampRadius) rate += GADGET.lampRate;
         if (g.kind === "freezer" && d < GADGET.freezerRadius) slow = Math.exp(-GADGET.freezerDrag * h);
       }
       b.age += h * rate;
+      if (this.tantrum && this.tantrum.what === "gust" && this.tantrum.warn <= 0) {
+        b.vx += this.tantrum.ax * h;
+        b.vy += this.tantrum.ay * h;
+      }
+      // ripened all it can: leave it too long and it bursts for nothing
+      if (this.menacing() && b.life === "live" && this.ripeness(b.age) >= this.ripeCap()) {
+        b.over = (b.over ?? 0) + h;
+        if (b.over >= RISK.overripe) this.dud(b, "overripe");
+      }
       // a slow wander so the stream breathes, and the breeze towards the spikes
       const w = this.time * 0.45 + b.phase;
       b.vx += (Math.cos(w * 1.3 + b.phase * 3) * PHYSICS.wander + this.wind(b.age)) * h;
@@ -550,7 +576,7 @@ export class Game {
 
   private touchGadgets(h: number): void {
     for (const g of this.gadgets) {
-      if (g.stowed) continue;
+      if (g.stowed || g.asleep) continue;
       const { x, y } = this.gadgetPos(g);
       const did = (bx = x, by = y) => this.fx.push({ kind: "gadget", gadget: g.id, x: bx, y: by, what: g.kind });
       switch (g.kind) {
@@ -633,6 +659,24 @@ export class Game {
           did();
           break;
         }
+        case "dice":
+          for (const b of this.bubbles) {
+            if (b.life !== "live" || Math.hypot(b.x - x, b.y - y) > 26 + b.r || !this.firstMeeting(b, MET.dice)) continue;
+            const face = this.rng.int(6);
+            b.luck = (b.luck ?? 1) * RISK.dice[face];
+            did(b.x, b.y);
+            this.fx.push({ kind: "roll", x: b.x, y: b.y - b.r, text: `${face + 1}`, good: RISK.dice[face] >= 1 });
+          }
+          break;
+        case "slot":
+          for (const b of this.bubbles) {
+            if (b.life !== "live" || Math.hypot(b.x - x, b.y - y) > 28 + b.r || !this.firstMeeting(b, MET.slot)) continue;
+            const hit = this.rng.int(RISK.slotOneIn) === 0;
+            b.luck = (b.luck ?? 1) * (hit ? RISK.slotPays : RISK.slotCosts);
+            did(b.x, b.y);
+            this.fx.push({ kind: "roll", x: b.x, y: b.y - b.r, text: hit ? "777" : "no", good: hit });
+          }
+          break;
         case "disco":
           if (this.colours() < 2) break;
           for (const b of this.bubbles) {
@@ -775,6 +819,10 @@ export class Game {
   tapGadget(id: number): boolean {
     const g = this.gadgets.find((o) => o.id === id);
     if (!g || g.stowed) return false;
+    if (g.asleep) {
+      g.asleep = false; // woken
+      return true;
+    }
     if (g.kind === "fan" || g.kind === "dumbfan" || g.kind === "dryer" || g.kind === "wall") {
       g.angle = (g.angle + Math.PI / 4) % (Math.PI * 2);
       return true;
@@ -898,8 +946,12 @@ export class Game {
   }
 
   /** What a long life is worth: the multiplier for a bubble of this age. */
+  ripeCap(): number {
+    return FLOW.ripeCap + FLOW.ripeCapPerLevel * this.level("patience");
+  }
+
   ripeness(age: number): number {
-    const cap = FLOW.ripeCap + FLOW.ripeCapPerLevel * this.level("patience");
+    const cap = this.ripeCap();
     return Math.min(cap, 1 + FLOW.ripenRate * (1 + FLOW.ripenPerLevel * this.level("ripening")) * (1 + PERK.ripen * this.perk("oldsoap")) * age);
   }
 
@@ -939,19 +991,23 @@ export class Game {
     const base = b.special === "gold" ? REWARD.gold * gems * (1 + TYPE.pay * this.extra("gold"))
       : b.special === "bonus" ? REWARD.bonus * gems * (1 + TYPE.pay * this.extra("bonus")) : REWARD.normal;
     const giant = b.jackpot ? JACKPOT.pays + UPGRADE.fatGiant * this.level("fatgiant") : 1;
-    return base * (1 + UPGRADE.value * this.level("value")) * colourValue(b.colour === RAINBOW ? this.colours() - 1 : b.colour) * giant * this.starBonus();
+    return base * (1 + UPGRADE.value * this.level("value")) * colourValue(b.colour === RAINBOW ? this.colours() - 1 : b.colour) * giant * this.starBonus() * (b.luck ?? 1);
+  }
+
+  /** Every gnome that can see a bubble claps, and it pays more. */
+  private clapped(b: Bubble): number {
+    let seen = 0;
+    for (const g of this.gadgets) {
+      if (g.kind !== "gnome" || g.stowed || g.asleep) continue;
+      const p = this.gadgetPos(g);
+      if (Math.hypot(b.x - p.x, b.y - p.y) < GADGET.gnomeRadius) seen++;
+    }
+    return 1 + GADGET.gnomePay * seen;
   }
 
   /** What the spikes would pay for this bubble right now, before any chain bonus: the number written on it. */
   worth(b: Bubble): number {
-    // every gnome that can see it claps, and it pays more
-    let seen = 0;
-    for (const g of this.gadgets) {
-      if (g.kind !== "gnome" || g.stowed) continue;
-      const p = this.gadgetPos(g);
-      if (Math.hypot(b.x - p.x, b.y - p.y) < GADGET.gnomeRadius) seen++;
-    }
-    return Math.max(1, Math.round(this.rank(b) * this.ripeness(b.age) * SPIKES[this.spikes].pay * (1 + GADGET.gnomePay * seen)));
+    return Math.max(this.rank(b) > 0 ? 1 : 0, Math.round(this.rank(b) * this.ripeness(b.age) * SPIKES[this.spikes].pay * this.clapped(b)));
   }
 
   private pop(b: Bubble, cause: Cause): void {
@@ -973,10 +1029,18 @@ export class Game {
     const index = c.chain++;
     const mult = Math.min(REWARD.comboCap * (this.tier >= LATE.forge ? LATE.comboCap : 1), 1 + Math.floor(index / REWARD.comboEvery));
     const ripe = this.ripeness(b.age);
-    let points = this.rank(b) * mult * ripe;
+    let points = this.rank(b) * mult * ripe * this.clapped(b);
     if (cause === "wall") points *= SPIKES[this.spikes].pay;
     if (c.frenzy) points *= this.frenzyPay();
-    points = Math.max(1, Math.round(points));
+    // a mystery bubble: many times over, or nothing at all
+    let fizzled = false;
+    if (b.mystery) {
+      fizzled = this.rng.next() < 0.5;
+      points *= fizzled ? 0 : RISK.mysteryPays;
+    }
+    points = Math.max(this.rank(b) > 0 && !fizzled ? 1 : 0, Math.round(points));
+    if (b.mystery) this.fx.push({ kind: "mystery", x: b.x, y: b.y, won: !fizzled, points });
+    if (this.dare?.on) this.dare.pops--;
     c.points += points;
     c.multiplier = Math.max(c.multiplier, mult);
     this.drop(b.x, b.y, points);
@@ -1000,6 +1064,13 @@ export class Game {
     if (MILESTONES.includes(c.chain)) this.fx.push({ kind: "milestone", chain: c.chain });
 
     const reach = this.reachOf(b, c.frenzy);
+    if (fizzled) {
+      // it takes its neighbours with it, for nothing
+      for (const t of this.bubbles) {
+        if (t.life === "live" && Math.hypot(t.x - b.x, t.y - b.y) - t.r <= reach) this.dud(t, "mystery");
+      }
+      return;
+    }
     this.wave(b.x, b.y, b.colour, reach, false, this.time);
     const echo = WAVE.echoReach[this.level("echo")];
     if (echo > 0) {
@@ -1077,6 +1148,7 @@ export class Game {
         this.stats.lifetimePoints += bonus;
         this.stats.runPoints += bonus;
         this.fx.push({ kind: "bonus", x, y, points: bonus, chain: c.chain });
+        if (this.menacing()) this.flipOffer = { stake: bonus, flips: 0, left: RISK.flipSeconds };
       }
     }
     const result: CascadeResult = { chain: c.chain, points: c.points, multiplier: c.multiplier, frenzy: c.frenzy, bonus };
@@ -1190,7 +1262,190 @@ export class Game {
     this.combo.chain = 0;
     this.producing = false;
     this.toEmit = 0;
+    this.grudge = 0;
+    this.tantrum = null;
+    this.dare = null;
+    this.dareTimer = 0;
+    this.wheelLeft = 0;
+    this.flipOffer = null;
+    this.runTime = 0;
     this.startRun();
+    return true;
+  }
+
+  // ------------------------------------------------------------ out to get you
+
+  /** True once the sun has taken an interest: from the first machine on. */
+  menacing(): boolean {
+    return this.risk && this.tier >= RISK.fromTier;
+  }
+
+  /** A bubble that bursts and pays nothing: no coin, no chain. */
+  private dud(b: Bubble, why: "overripe" | "burn" | "mystery"): void {
+    if (b.life !== "live") return;
+    b.life = "popped";
+    this.fx.push({ kind: "dud", x: b.x, y: b.y, r: b.r, colour: b.colour, why });
+  }
+
+  /** The tantrums the sun knows at this machine. */
+  tantrums(): Tantrum[] {
+    const out: Tantrum[] = ["gust"];
+    if (this.tier >= RISK.burnTier) out.push("burn");
+    if (this.tier >= RISK.crowTier) out.push("crow");
+    if (this.tier >= RISK.napTier) out.push("nap");
+    return out;
+  }
+
+  private nap(): boolean {
+    const awake = this.gadgets.filter((g) => !g.stowed && !g.asleep);
+    if (!awake.length) return false;
+    awake[this.rng.int(awake.length)].asleep = true;
+    return true;
+  }
+
+  private menace(h: number): void {
+    if (!this.menacing()) return;
+    this.runTime += h;
+    if (this.wheelLeft > 0) this.wheelLeft = Math.max(0, this.wheelLeft - h);
+    if (this.flipOffer && (this.flipOffer.left -= h) <= 0) this.flipOffer = null;
+    if (this.bet) {
+      if (this.tier >= this.bet.tier) {
+        this.stars += this.bet.stars * 2;
+        this.fx.push({ kind: "bet", won: true, stars: this.bet.stars * 2 });
+        this.bet = null;
+      } else if (this.runTime > this.bet.by) {
+        this.fx.push({ kind: "bet", won: false, stars: this.bet.stars });
+        this.bet = null;
+      }
+    }
+    // the dare
+    if (this.dare) {
+      this.dare.left -= h;
+      if (this.dare.on && this.dare.pops <= 0) {
+        const won = this.dare.stake * RISK.darePays;
+        this.wallet += won;
+        this.fx.push({ kind: "dare", phase: "won", points: won });
+        this.dare = null;
+      } else if (this.dare.left <= 0) {
+        if (this.dare.on) this.fx.push({ kind: "dare", phase: "lost", points: this.dare.stake });
+        else this.answerDare(false);
+        this.dare = null;
+      }
+    } else if (!this.tantrum && (this.dareTimer += h) >= RISK.dareEvery && this.wallet >= 10) {
+      this.dareTimer = 0;
+      this.dare = { on: false, left: RISK.dareAnswer, pops: RISK.darePops, stake: Math.floor(this.wallet * RISK.dareStake) };
+      this.fx.push({ kind: "dare", phase: "offered", points: this.dare.stake });
+    }
+    // the grudge and its tantrums
+    const t = this.tantrum;
+    if (!t) {
+      if (this.liveCount() > 0) this.grudge = Math.min(1, this.grudge + h / RISK.grudgeSeconds);
+      if (this.grudge >= 1) {
+        const all = this.tantrums();
+        const what = all[this.rng.int(all.length)];
+        // a gust blows any way but the way the breeze already goes
+        const a = this.rng.range(Math.PI * 0.6, Math.PI * 1.6);
+        this.tantrum = { what, warn: RISK.warn, left: what === "gust" ? RISK.gustSeconds : 1, ax: Math.cos(a) * RISK.gustForce, ay: Math.sin(a) * RISK.gustForce };
+        this.grudge = 0;
+        this.fx.push({ kind: "tantrum", what, phase: "warn" });
+      }
+      return;
+    }
+    if (t.warn > 0) {
+      if ((t.warn -= h) > 0) return;
+      let eaten = 0;
+      if (t.what === "burn") {
+        const shade = this.gadgets.filter((g) => g.kind === "umbrella" && !g.stowed && !g.asleep).map((g) => this.gadgetPos(g));
+        const live = this.bubbles.filter((b) => b.life === "live").sort((p, q) => q.age - p.age);
+        for (const b of live.slice(0, Math.ceil(live.length * RISK.burnShare))) {
+          if (!shade.some((p) => Math.hypot(b.x - p.x, b.y - p.y) < RISK.umbrellaRadius)) this.dud(b, "burn");
+        }
+      } else if (t.what === "crow") {
+        const scared = this.gadgets.some((g) => g.kind === "scarecrow" && !g.stowed && !g.asleep);
+        const lying = this.coins.filter((c) => c.rest);
+        const take = Math.floor(lying.length * RISK.crowShare * (scared ? 0.5 : 1));
+        for (let i = 0; i < take; i++) {
+          const c = lying.splice(this.rng.int(lying.length), 1)[0];
+          eaten += c.value;
+          this.coins.splice(this.coins.indexOf(c), 1);
+        }
+      } else if (t.what === "nap") this.nap();
+      this.fx.push({ kind: "tantrum", what: t.what, phase: "start", eaten });
+      return;
+    }
+    if ((t.left -= h) <= 0) {
+      this.fx.push({ kind: "tantrum", what: t.what, phase: "end" });
+      this.tantrum = null;
+      this.wheelLeft = RISK.wheelSeconds;
+    }
+  }
+
+  /** Take the sun's dare, or turn it down (which annoys it). */
+  answerDare(yes: boolean): boolean {
+    const d = this.dare;
+    if (!d || d.on) return false;
+    if (!yes || d.stake < 1 || this.wallet < d.stake) {
+      this.grudge = Math.min(1, this.grudge + RISK.dareRefuse);
+      this.fx.push({ kind: "dare", phase: "refused", points: 0 });
+      this.dare = null;
+      return !yes;
+    }
+    this.wallet -= d.stake;
+    d.on = true;
+    d.left = RISK.dareSeconds;
+    this.fx.push({ kind: "dare", phase: "on", points: d.stake });
+    return true;
+  }
+
+  /** What a spin of the wheel would stake right now. */
+  wheelStake(): number {
+    return Math.floor(this.wallet * RISK.wheelStake);
+  }
+
+  /** Spin the sun's wheel while it is on offer.  Returns the slice it stopped on. */
+  spin(): { slice: number; stake: number; won: number } | null {
+    const stake = this.wheelStake();
+    if (this.wheelLeft <= 0 || stake < 1) return null;
+    this.wheelLeft = 0;
+    this.wallet -= stake;
+    let roll = this.rng.next() * WHEEL.reduce((n, w) => n + w.weight, 0);
+    let slice = 0;
+    while (roll >= WHEEL[slice].weight) roll -= WHEEL[slice++].weight;
+    const w = WHEEL[slice];
+    const won = Math.round(stake * w.pay);
+    this.wallet += won;
+    if (w.id === "star") this.stars++;
+    if (w.id === "nap") this.nap();
+    this.grudge *= 1 - RISK.wheelCalm;
+    this.fx.push({ kind: "wheel", slice, stake, won });
+    return { slice, stake, won };
+  }
+
+  /** Double or nothing on a chain's bonus.  The stake is points in hand, so it cannot be more than you have. */
+  flip(): boolean | null {
+    const f = this.flipOffer;
+    if (!f) return null;
+    const stake = Math.min(f.stake, this.wallet);
+    if (stake < 1) return null;
+    const won = this.rng.next() < 0.5;
+    this.wallet += won ? stake : -stake;
+    this.fx.push({ kind: "flip", won, stake });
+    if (won && f.flips + 1 < RISK.flipMax) this.flipOffer = { stake: stake * 2, flips: f.flips + 1, left: RISK.flipSeconds };
+    else this.flipOffer = null;
+    return won;
+  }
+
+  /** The stars a bet on the next run would stake. */
+  betStake(): number {
+    return Math.min(RISK.betMax, Math.floor((this.stars + this.starsWaiting()) * RISK.betShare));
+  }
+
+  /** Start over and bet stars on reaching a machine in time. */
+  rebirthWithBet(): boolean {
+    const stake = this.betStake();
+    if (stake < 1 || !this.rebirth()) return false;
+    this.stars -= stake;
+    this.bet = { stars: stake, tier: Math.max(RISK.betTier, this.tier + 1), by: RISK.betMinutes * 60 };
     return true;
   }
 
@@ -1358,7 +1613,8 @@ export class Game {
     return {
       v: 2, wallet: this.wallet, loose: this.loose(), tier: this.tier, spikes: this.spikes, unlocks: { ...this.unlocks },
       gadgets: this.gadgets.map(({ unlock, fx, fy, fx2, fy2, angle, colour, stowed }) => ({ unlock, fx, fy, fx2, fy2, angle, colour, stowed })),
-      pressure: this.pressure, heat: this.heat, frenzyArmed: this.frenzyArmed, stats: { ...this.stats }, stars: this.stars, perks: { ...this.perks }, achieved: [...this.achieved], ...extra,
+      pressure: this.pressure, heat: this.heat, frenzyArmed: this.frenzyArmed, stats: { ...this.stats }, stars: this.stars, perks: { ...this.perks }, achieved: [...this.achieved],
+      bet: this.bet ? { ...this.bet } : null, runTime: this.runTime, ...extra,
     };
   }
 
@@ -1386,6 +1642,8 @@ export class Game {
     this.stars = d.stars ?? 0;
     this.perks = { ...(d.perks ?? {}) };
     this.achieved = new Set(d.achieved ?? []);
+    this.bet = d.bet ? { ...d.bet } : null;
+    this.runTime = d.runTime ?? 0;
     this.gadgets = [];
     this.nextGadgetId = 0;
     for (const u of UNLOCKS) {

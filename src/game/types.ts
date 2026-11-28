@@ -3,6 +3,8 @@ import type { GadgetKind, HoopType, Special } from "../config/balance";
 export type { Special };
 export type Life = "live" | "pending" | "popped";
 /** Why a bubble popped. */
+/** The things the sun does when its grudge is full. */
+export type Tantrum = "gust" | "burn" | "crow" | "nap";
 export type Cause = "wave" | "bolt" | "wall" | "cactus" | "age";
 
 export interface Bubble {
@@ -33,6 +35,12 @@ export interface Bubble {
   wrapped: boolean;
   /** The rare giant: pays many times over. */
   jackpot: boolean;
+  /** Seconds since it ripened all it can: too long and it bursts for nothing. */
+  over?: number;
+  /** What the dice and the slot machine have done to its worth: 1 is untouched. */
+  luck?: number;
+  /** Pays many times over, or nothing: nobody knows until it pops. */
+  mystery?: boolean;
   /** One bit for each once-only gadget that has had its turn with this bubble (see MET in game.ts). */
   met?: number;
 }
@@ -54,6 +62,8 @@ export interface Gadget {
   /** Colour a paint hoop gives. */
   colour: number;
   charges: number;
+  /** Put to sleep by the sun: it does nothing until it is tapped. */
+  asleep?: boolean;
   /** Seconds until a whoopee cushion has filled again. */
   wait?: number;
   /** Owned but not out in the arena. */
@@ -125,6 +135,14 @@ export type Fx =
   | { kind: "jackpot"; x: number; y: number; points: number; born: boolean }
   | { kind: "bonus"; x: number; y: number; points: number; chain: number }
   | { kind: "helped"; name: string }
+  | { kind: "dud"; x: number; y: number; r: number; colour: number; why: "overripe" | "burn" | "mystery" }
+  | { kind: "roll"; x: number; y: number; text: string; good: boolean }
+  | { kind: "tantrum"; what: Tantrum; phase: "warn" | "start" | "end"; eaten?: number }
+  | { kind: "dare"; phase: "offered" | "on" | "won" | "lost" | "refused"; points: number }
+  | { kind: "wheel"; slice: number; stake: number; won: number }
+  | { kind: "flip"; won: boolean; stake: number }
+  | { kind: "bet"; won: boolean; stars: number }
+  | { kind: "mystery"; x: number; y: number; won: boolean; points: number }
   | { kind: "achieved"; name: string; stars: number };
 
 export interface Stats {
@@ -160,6 +178,8 @@ export interface SaveData {
   perks: Record<string, number>;
   /** Achievements done, by id. */
   achieved: string[];
+  bet?: { stars: number; tier: number; by: number } | null;
+  runTime?: number;
   settings: Settings;
   tutorialDone: boolean;
 }
