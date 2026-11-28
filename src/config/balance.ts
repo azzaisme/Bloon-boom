@@ -29,12 +29,12 @@ export const TIERS: MachineTier[] = [
   { name: "Bubble Blower", capacity: 14, nozzles: 2, cost: 50, slots: 4, perSecond: 0.5 },
   { name: "Bubble Generator", capacity: 30, nozzles: 3, cost: 20000, slots: 6, perSecond: 1.5 },
   { name: "Bubble Factory", capacity: 60, nozzles: 4, cost: 15000000, slots: 8, perSecond: 4 },
-  { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 1000000000, slots: 10, perSecond: 8 },
-  { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 40000000000, slots: 12, perSecond: 16 },
+  { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 1200000000, slots: 10, perSecond: 8 },
+  { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 60000000000, slots: 12, perSecond: 16 },
   // past the top of the building: the same eight nozzles, and each machine changes a rule
-  { name: "Bubble Foundry", capacity: 200, nozzles: 8, cost: 400000000000, slots: 14, perSecond: 20, rule: "Bubbles are born already ripened, as if four seconds old." },
-  { name: "Star Forge", capacity: 200, nozzles: 8, cost: 500000000000, slots: 16, perSecond: 26, rule: "A chain's multiplier can climb twice as high." },
-  { name: "Infinity Bubbler", capacity: 200, nozzles: 8, cost: 1000000000000, slots: 18, perSecond: 34, rule: "Giants are three times as common, and the Heat bar fills twice as fast." },
+  { name: "Bubble Foundry", capacity: 200, nozzles: 8, cost: 500000000000, slots: 14, perSecond: 20, rule: "Bubbles are born already ripened, as if four seconds old." },
+  { name: "Star Forge", capacity: 200, nozzles: 8, cost: 800000000000, slots: 16, perSecond: 26, rule: "A chain's multiplier can climb twice as high." },
+  { name: "Infinity Bubbler", capacity: 200, nozzles: 8, cost: 3000000000000, slots: 18, perSecond: 34, rule: "Giants are three times as common, and the Heat bar fills twice as fast." },
 ];
 
 /** The rules the machines past the Quantum Bubbler bring. */

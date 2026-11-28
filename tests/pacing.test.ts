@@ -48,14 +48,18 @@ describe("pacing", () => {
   it("a plain bot reaches each machine at a sensible pace", async () => {
     // luck swings a single run a lot (one early rainbow or gem), so judge the middle of several
     const runs: Awaited<ReturnType<typeof play>>[] = [];
-    for (const seed of [11, 12, 13, 14, 15]) runs.push(await play(seed, 100));
+    for (const seed of [11, 12, 13, 14, 15]) runs.push(await play(seed, 170));
     for (const r of runs) {
       console.log("minutes to each machine:", r.tierAt.map((t) => t.toFixed(1)).join(", "), "| unlocked", r.g.collected(), "| lifetime", r.g.stats.lifetimePoints);
     }
     const median = (tier: number) => runs.map((r) => r.tierAt[tier] ?? Infinity).sort((a, b) => a - b)[2];
     expect(median(1)).toBeGreaterThan(0.4);
     expect(median(1)).toBeLessThan(4);
-    expect(median(TIERS.length - 1)).toBeGreaterThan(25);
-    expect(median(TIERS.length - 1)).toBeLessThan(100);
-  }, 600_000);
+    expect(median(TIERS.length - 1)).toBeGreaterThan(90);
+    expect(median(TIERS.length - 1)).toBeLessThan(170);
+    // progress slows: each machine takes longer to reach than the one before did
+    for (let t = 2; t < TIERS.length; t++) {
+      expect(median(t) - median(t - 1), `machine ${t} against machine ${t - 1}`).toBeGreaterThan(median(t - 1) - median(t - 2));
+    }
+  }, 900_000);
 });
