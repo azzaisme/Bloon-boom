@@ -2,7 +2,7 @@
 
 An incremental bubble-popping game. A llama in a bowler hat blows bubbles in from the left; a breeze carries them to a spike wall on the right, which always pops them. The longer a bubble lives, the more it pays, so you lay out fans, planks, whirlpools, portals and hoops to send bubbles the long way round. Pops spread to neighbours of the same colour, so bunches go off in chains.
 
-Hand-drawn rubber-hose cartoon look, drawn with [klad](https://github.com/klad-app/klad): the llama, every bubble shape in every colour, coins, spikes, gadgets, hoops, the machine and the buttons come from klad drawings in `art/`. Every button is a klad picture in each of its states (resting, hovered, pressed, greyed out), stretched by its middle to fit its label. Each part of the machine shows its job: a fan and gusts for air, a tank of suds for soap, a wheel of wands, a pressure porthole, an atom of bubbles. Bubbles are drawn as soap film: a clear middle, colour gathering at the edge, an oily sheen, and a pop that snaps into a ring of mist and drops. The game's own code paints only effects (waves, bursts, bolts, glows, score numbers) and the plain backdrop.
+Hand-drawn rubber-hose cartoon look, drawn with [klad](https://github.com/klad-app/klad): the llama, every bubble shape in every colour, coins, spikes, gadgets, hoops, the machine and the buttons come from klad drawings in `art/`. Every button is a klad picture in each of its states (resting, hovered, pressed, greyed out), stretched by its middle to fit its label. Each part of the machine shows its job: a fan and gusts for air, a tank of suds for soap, a wheel of wands, a pressure porthole, an atom of bubbles. Bubbles are drawn as soap film: a clear middle, colour gathering at the edge, an oily sheen, and a pop that snaps into a ring of mist and drops. The backdrop is a night scene made of klad drawings too: a sleeping moon, clouds, stars, two rows of hills and suds heaped along the bank, placed from the screen's size and painted once per layout. The game's own code paints only effects (waves, bursts, bolts, glows, score numbers), the sky's gradient and the film grain.
 
 ## Run it
 
@@ -62,6 +62,7 @@ src/tutorial/     the practice round's steps
 src/audio/        sample loading, shuffle bag, voice cap, mixer
 src/ui/           HUD, controls, shop, settings
 src/persistence/  save format and repair
+src/platform/     the OpenGame SDK: ready, pause, mute, achievements, leaderboards
 tests/            rule tests, the tutorial run-through and the pacing bot
 art/              klad generators and drawings: kit.py (brush helpers), sprites.py (the game's sheets and buttons), cut.py (slices the buttons),
                   style_test.py (style sheet and llama); art/build.sh rebuilds everything
@@ -98,6 +99,10 @@ Headless Chromium without a GPU, 1280 x 760: 60 fps with 150 bubbles and twelve 
 ## Menu and settings
 
 The game opens on a menu (Play or Continue, Tutorial, Settings). The gear in the top bar opens the settings page, which also leads back to the menu. Both pages pause the game. `?play` in the address skips the menu.
+
+## OpenGame
+
+The game talks to [OpenGame](https://opengame.io) through `@opengamehq/sdk` in `src/platform/opengame.ts`: it says when it is ready, pauses and mutes when the host asks, unlocks its 31 goals as platform achievements, posts two leaderboards (longest chain, biggest bubble) and reports machines built and fresh starts. `opengame.json` declares the achievements and boards. Every call is wrapped so the game plays the same anywhere else (itch.io, a local build), where the SDK does nothing.
 
 ## itch.io
 

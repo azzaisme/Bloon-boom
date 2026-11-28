@@ -1,3 +1,4 @@
+import { platform } from "./platform/opengame";
 import { BUBBLE, TIERS, UNLOCK_TOTAL } from "./config/balance";
 import { PopAudio } from "./audio/audio";
 import { Game, MILESTONES } from "./game/game";
@@ -19,6 +20,9 @@ let tutorial: Tutorial | null = null;
 let tutorialDone = false;
 const settings: Settings = { ...DEFAULT_SETTINGS };
 let paused = false;
+/** The page around the game (OpenGame) is resting it, or has it muted. */
+let hostPaused = false;
+let hostMuted = false;
 let dirty = false;
 let savedAt = 0;
 
@@ -47,7 +51,7 @@ function relayout(force = false): void {
 
 function applySettings(): void {
   audio.setVolume(settings.volume);
-  audio.setMuted(settings.muted);
+  audio.setMuted(settings.muted || hostMuted);
   view.reducedMotion = settings.reducedMotion || matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
@@ -92,6 +96,7 @@ const ui = new Ui(game, settings, {
     void audio.unlock();
     audio.chime(kind === "tier" ? 7 : 2);
     if (kind === "tier") {
+      platform.track("machine_built", real.tier);
       relayout(true);
       view.machine.upgrade = 1;
       view.machine.surge = 1;
@@ -106,6 +111,7 @@ const ui = new Ui(game, settings, {
     relayout(true);
     view.cheer = 1;
     ui.banner(`+${stars} soap star${stars === 1 ? "" : "s"}`, "everything pays more now");
+    platform.track("started_over", real.stats.rebirths);
     save();
   },
   onSettings() {
@@ -278,7 +284,8 @@ function frame(now: number): void {
     requestAnimationFrame(frame);
     return;
   }
-  if (!paused) {
+  if (hostPaused && holding) hold(false);
+  if (!paused && !hostPaused) {
     if (holding && !game.producing) blow();
     slow = Math.max(0, slow - dt);
     game.step(slow > 0 && !view.reducedMotion ? dt * 0.3 : dt);
@@ -309,10 +316,17 @@ function frame(now: number): void {
         vibrate([12, 30, 12]);
         if (f.chain >= 20) slow = 0.3;
       } else if (f.kind === "frenzyReady") audio.chime(9);
-      else if (f.kind === "cascadeEnd") ui.showResult(f.result);
+      else if (f.kind === "cascadeEnd") {
+        ui.showResult(f.result);
+        if (!tutorial) {
+          platform.score("best_chain", real.stats.bestChain);
+          platform.score("best_bubble", real.stats.bestBubble);
+        }
+      }
       else if (f.kind === "helped") dirty = true;
       else if (f.kind === "achieved") {
         dirty = true;
+        if (!tutorial) platform.unlock(real.achieved);
         audio.chime(8);
         window.setTimeout(() => audio.chime(12), 110);
         ui.toast(`✓ ${f.name}`, `+${f.stars} ★`);
@@ -369,7 +383,15 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("resize", () => relayout());
 new ResizeObserver(() => relayout()).observe(canvas);
 
+// OpenGame's page, when the game is hosted there: it can rest the game and mute it.  Asked first, waited for never.
+platform.start({
+  onPause(p) { hostPaused = p; },
+  onMute(m) { hostMuted = m; applySettings(); },
+});
 start();
+// what was achieved before this visit, in case the page has not heard of it
+platform.unlock(real.achieved);
+requestAnimationFrame(() => platform.ready());
 requestAnimationFrame(frame);
 
 // The buttons' other faces (hover, pressed, greyed out) are separate pictures: fetch them now so the first press does not blink.

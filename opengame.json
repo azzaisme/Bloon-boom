@@ -10,5 +10,178 @@
     "output": "dist"
   },
   "controls": "auto",
-  "players": "auto"
+  "players": "auto",
+  "achievements": [
+    {
+      "id": "pops-100",
+      "title": "First hundred",
+      "description": "Pop 100 bubbles."
+    },
+    {
+      "id": "pops-1000",
+      "title": "Popper",
+      "description": "Pop 1,000 bubbles."
+    },
+    {
+      "id": "pops-10000",
+      "title": "Pop star",
+      "description": "Pop 10,000 bubbles."
+    },
+    {
+      "id": "pops-100000",
+      "title": "Pop idol",
+      "description": "Pop 100,000 bubbles."
+    },
+    {
+      "id": "pops-1000000",
+      "title": "Pop legend",
+      "description": "Pop a million bubbles."
+    },
+    {
+      "id": "chain-10",
+      "title": "Chain gang",
+      "description": "Make a chain of 10."
+    },
+    {
+      "id": "chain-25",
+      "title": "Domino",
+      "description": "Make a chain of 25."
+    },
+    {
+      "id": "chain-50",
+      "title": "Avalanche",
+      "description": "Make a chain of 50."
+    },
+    {
+      "id": "chain-100",
+      "title": "Century",
+      "description": "Make a chain of 100."
+    },
+    {
+      "id": "chain-200",
+      "title": "The whole room",
+      "description": "Make a chain of 200."
+    },
+    {
+      "id": "bubble-100",
+      "title": "A good one",
+      "description": "Pop one bubble worth 100."
+    },
+    {
+      "id": "bubble-10000",
+      "title": "A great one",
+      "description": "Pop one bubble worth 10,000."
+    },
+    {
+      "id": "bubble-1000000",
+      "title": "Million bubble",
+      "description": "Pop one bubble worth a million."
+    },
+    {
+      "id": "bubble-1000000000",
+      "title": "Billion bubble",
+      "description": "Pop one bubble worth a billion."
+    },
+    {
+      "id": "points-10000",
+      "title": "Pocket change",
+      "description": "Earn 10,000 points in all."
+    },
+    {
+      "id": "points-1000000",
+      "title": "Millionaire",
+      "description": "Earn a million points in all."
+    },
+    {
+      "id": "points-1000000000",
+      "title": "Billionaire",
+      "description": "Earn a billion points in all."
+    },
+    {
+      "id": "points-1000000000000",
+      "title": "Trillionaire",
+      "description": "Earn a trillion points in all."
+    },
+    {
+      "id": "tier-1",
+      "title": "Machine age",
+      "description": "Build the Bubble Blower."
+    },
+    {
+      "id": "tier-3",
+      "title": "Factory floor",
+      "description": "Build the Bubble Factory."
+    },
+    {
+      "id": "tier-5",
+      "title": "Quantum leap",
+      "description": "Build the Quantum Bubbler."
+    },
+    {
+      "id": "tier-8",
+      "title": "To infinity",
+      "description": "Build the Infinity Bubbler."
+    },
+    {
+      "id": "colours-6",
+      "title": "Full palette",
+      "description": "Unlock every colour."
+    },
+    {
+      "id": "spikes-4",
+      "title": "Sharpest in town",
+      "description": "Buy the best spikes."
+    },
+    {
+      "id": "jackpots-1",
+      "title": "Jackpot!",
+      "description": "Pop a giant."
+    },
+    {
+      "id": "jackpots-10",
+      "title": "Giant slayer",
+      "description": "Pop 10 giants."
+    },
+    {
+      "id": "jackpots-50",
+      "title": "Giant farmer",
+      "description": "Pop 50 giants."
+    },
+    {
+      "id": "unlocks-30",
+      "title": "Collector",
+      "description": "Unlock 30 things."
+    },
+    {
+      "id": "unlocks-60",
+      "title": "Hoarder",
+      "description": "Unlock 60 things."
+    },
+    {
+      "id": "rebirths-1",
+      "title": "Born again",
+      "description": "Start over once."
+    },
+    {
+      "id": "rebirths-5",
+      "title": "Old soul",
+      "description": "Start over five times."
+    }
+  ],
+  "leaderboards": [
+    {
+      "key": "best_chain",
+      "order": "desc",
+      "label": "Longest chain",
+      "min": 0,
+      "max": 100000
+    },
+    {
+      "key": "best_bubble",
+      "order": "desc",
+      "label": "Most from one bubble",
+      "min": 0,
+      "max": 1000000000000000
+    }
+  ]
 }

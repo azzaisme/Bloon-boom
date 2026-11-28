@@ -699,6 +699,74 @@ def ui_things():
     return out
 
 
+# ------------------------------------------------------------------ the backdrop
+# Night over soapy hills.  Painted in the colours of the dark, so nothing here competes with a bubble.
+
+def lumps(circles, flat=None):
+    """Circles melted into one outline; flat cuts everything below that line off."""
+    g = Point(circles[0][0], circles[0][1]).buffer(circles[0][2], 24)
+    for x, y, r in circles[1:]:
+        g = g.union(Point(x, y).buffer(r, 24))
+    if flat is not None:
+        g = g.intersection(sh_box(-2000, -2000, 2000, flat))
+    return list(g.exterior.coords)[:-1]
+
+
+def sky_moon(t):
+    fill(oval(0, 0, 92, 92, 50), "#8f9ad60a", t)
+    fill(oval(0, 0, 72, 72, 50), "#8f9ad60d", t)
+    g = Point(0, 0).buffer(56, 40).difference(Point(26, -12).buffer(50, 40))
+    pts = list(g.exterior.coords)[:-1]
+    blob(pts, "#e6dca4", t, 5)
+    # asleep: one shut eye, a cheek and a small smile
+    line(arc(-30, -4, 9, 0.25, math.pi - 0.25, 8), t, 3.4)
+    fill(oval(-36, 12, 6.5, 4.5, 14), "#e59a8e99", t)
+    line(arc(-25, 14, 9, 0.5, 1.9, 6), t, 3)
+    line(arc(0, 0, 47, math.pi * 0.86, math.pi * 1.16, 8), t, 3.5, "#fbf6d2")
+
+
+def sky_cloud(kind):
+    shapes = [[(-70, 16, 26), (-34, 0, 34), (8, -8, 40), (50, 6, 30), (80, 20, 20)],
+              [(-52, 10, 24), (-18, -6, 32), (26, 0, 30), (58, 14, 20)]]
+
+    def draw(t):
+        pts = lumps(shapes[kind], 32)
+        blob(pts, "#333c69", t, 4.5)
+        for x, y, r in shapes[kind][1:3]:
+            line(arc(x, y, r - 9, math.pi * 1.1, math.pi * 1.5, 7), t, 3.2, "#46508299")
+    return draw
+
+
+def sky_twinkle(t):
+    pts = []
+    for i in range(8):
+        a = -math.pi / 2 + i * math.pi / 4
+        r = 13 if i % 2 == 0 else 3.2
+        pts.append((r * math.cos(a), r * math.sin(a)))
+    fill(pts, "#f4ead0", t)
+
+
+def sky_hill(body, stripe):
+    def draw(t):
+        top = [(-250 + 500 * i / 40, 70 - 132 * math.sin(math.pi * i / 40) ** 0.8) for i in range(41)]
+        fill(top + [(250, 74), (-250, 74)], body, t)
+        line(top, t, 5)
+        for k in (0.34, 0.6):  # the lie of the land
+            ridge = [(x * (1 - k * 0.5) + 30 * k, y + (70 - y) * k) for x, y in top[6:35]]
+            line(ridge, t, 3, stripe)
+    return draw
+
+
+def sky_suds(t):
+    circles = [(-118, 20, 24), (-84, 6, 30), (-40, 12, 26), (0, -2, 34), (44, 10, 28), (84, 4, 26), (120, 20, 22)]
+    pts = lumps(circles, 30)
+    blob(pts, "#2c3665", t, 4.5)
+    for x, y, r in circles[1::2]:
+        line(arc(x, y, r - 8, math.pi * 1.1, math.pi * 1.55, 7), t, 3, "#4a568c")
+    for x, y, r in ((-62, 16, 6), (22, 14, 7), (66, 18, 5), (-12, 20, 4)):
+        line(oval(x, y, r, r, 14), t, 2.2, "#4a568c")
+
+
 def things():
     """(name, width, height, pixels per unit, draw) for every sprite outside the bubble atlas."""
     out = [("coin-0", 50, 50, 2, coin("#d99a5b")), ("coin-1", 50, 50, 2, coin("#e6e2d3")), ("coin-2", 50, 50, 2, coin("#ffd447"))]
@@ -716,6 +784,9 @@ def things():
             ("cactus", 80, 86, 2, cactus), ("portal-in", 66, 96, 2, portal("#3fc4ee", False)),
             ("portal-out", 66, 96, 2, portal("#ffab3d", True)), ("pip-on", 18, 18, 2, pip(True)), ("pip-off", 18, 18, 2, pip(False)),
             ("horn", 88, 96, 2, horn), ("nozzle", 58, 52, 2, nozzle), ("pipe", 84, 28, 2, pipe), ("joint", 30, 30, 2, joint)]
+    out += [("sky-moon", 190, 190, 2, sky_moon), ("sky-cloud-0", 220, 110, 2, sky_cloud(0)), ("sky-cloud-1", 170, 90, 2, sky_cloud(1)),
+            ("sky-twinkle", 30, 30, 2, sky_twinkle), ("sky-hill-0", 510, 150, 1, sky_hill("#252b55", "#2f3767")),
+            ("sky-hill-1", 510, 150, 1, sky_hill("#1c2146", "#262c58")), ("sky-suds", 300, 76, 2, sky_suds)]
     for key, colour in HOOPS.items():
         out += [(f"hoop-{key}-back", 60, 146, 2, hoop(colour, False)), (f"hoop-{key}-front", 60, 146, 2, hoop(colour, True))]
     for i in range(5):
