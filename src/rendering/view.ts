@@ -459,8 +459,9 @@ export class View {
       if (!v) this.seen.set(b.id, (v = { step, rank, pulse: 0, frame: this.frame }));
       v.frame = this.frame;
       if (rank > v.rank) {
-        v.pulse = 1.6;
-        if (this.tags.length < 90) this.tags.push({ x: b.x, y: b.y - b.r, text: `x${fmt(rank / v.rank)}`, age: 0, big: true });
+        if (rank / v.rank >= 1.5) v.pulse = 1.6;
+        // a small nudge (a new star's few per cent) is not worth a tag
+        if (rank / v.rank >= 1.5 && this.tags.length < 90) this.tags.push({ x: b.x, y: b.y - b.r, text: `x${fmt(rank / v.rank)}`, age: 0, big: true });
       } else if (step > v.step) {
         v.pulse = 1;
         // "x1" says nothing: the tag starts at x2
