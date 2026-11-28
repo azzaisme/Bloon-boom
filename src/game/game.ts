@@ -55,6 +55,11 @@ export class Game {
   private emitTimer = 0;
   private emitInterval = 0;
   private emitRadius = 0;
+  /** Seconds until the machine blows its next bubble by itself, and how many it has blown since the hoops were last charged. */
+  /** Off, the machine blows nothing by itself: for tests and recordings that count bubbles. */
+  auto = true;
+  private autoTimer = 0;
+  private autoCount = 0;
   private emitNozzle = 0;
   private runs: Array<{ colour: number; left: number; speed: number; side: number }> = [];
   private born: Bubble[] = [];
@@ -78,6 +83,11 @@ export class Game {
 
   capacity(): number {
     return Math.round(TIERS[this.tier].capacity * (1 + this.level("tank") * TANK_PER_LEVEL));
+  }
+
+  /** Bubbles the machine blows each second by itself. */
+  perSecond(): number {
+    return TIERS[this.tier].perSecond;
   }
 
   liveCount(): number {
@@ -246,6 +256,22 @@ export class Game {
         this.emitTimer += this.emitInterval;
       }
       if (this.toEmit === 0) this.producing = false;
+    } else {
+      // a machine keeps blowing by itself, slowly, while it has room; holding the button is the fast way
+      const rate = this.perSecond();
+      if (this.auto && rate > 0 && this.liveCount() < this.capacity()) {
+        this.autoTimer -= h;
+        if (this.autoTimer <= 0) {
+          this.autoTimer += 1 / rate;
+          this.emitRadius = this.bubbleRadius();
+          this.emitOne();
+          // hoops charge once a batch; a batch's worth of the machine's own bubbles charges them too
+          if (++this.autoCount >= Math.max(1, Math.round(this.capacity() / 2))) {
+            this.autoCount = 0;
+            for (const g of this.gadgets) g.charges = this.hoopCharges(g);
+          }
+        }
+      } else this.autoTimer = Math.min(this.autoTimer, rate > 0 ? 1 / rate : 0);
     }
     this.physics(h);
     this.fall(h);

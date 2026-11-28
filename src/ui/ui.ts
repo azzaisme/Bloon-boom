@@ -221,7 +221,7 @@ export class Ui {
       $("heat").classList.toggle("ready", g.frenzyArmed);
       $("heat-label").textContent = g.frenzyArmed ? "Frenzy ready: next chain ×2" : g.combo.frenzy && g.combo.chain > 0 ? "Frenzy!" : "Heat";
       $("tier-name").textContent = t ? "Tutorial" : TIERS[g.tier].name;
-      $("capacity").textContent = `${live} / ${cap} bubbles · ${g.placed()} / ${g.slots()} gadgets out`;
+      $("capacity").textContent = `${live} / ${cap} bubbles${g.perSecond() ? ` · ${g.perSecond()} a second` : ""} · ${g.placed()} / ${g.slots()} gadgets out`;
       const full = plan.room === 0;
       $("estimate").textContent = full ? "the machine is full" : `room for ${plan.room} more`;
       const blow = $<HTMLButtonElement>("blow");
@@ -263,8 +263,8 @@ export class Ui {
     if (this.tab === "machine") {
       const next = TIERS[g.tier + 1];
       out.push(next
-        ? item(next.name, `machine ${g.tier + 2} of ${TIERS.length}`, `Holds ${next.capacity} bubbles (now ${TIERS[g.tier].capacity}), ${next.nozzles} nozzles (now ${TIERS[g.tier].nozzles}), ${next.slots} gadgets out at once (now ${TIERS[g.tier].slots}). Opens new things in every tab.`, buyButton(next.cost, "tier", ""))
-        : item(TIERS[g.tier].name, "top machine", "The machine is complete.", `<button class="btn small" disabled>Max</button>`));
+        ? item(next.name, `machine ${g.tier + 2} of ${TIERS.length}`, `Blows ${next.perSecond} ${next.perSecond === 1 ? "bubble" : "bubbles"} a second by itself (now ${TIERS[g.tier].perSecond}). Holds ${next.capacity} bubbles (now ${TIERS[g.tier].capacity}), ${next.nozzles} nozzles (now ${TIERS[g.tier].nozzles}), ${next.slots} gadgets out at once (now ${TIERS[g.tier].slots}). Opens new things in every tab.`, buyButton(next.cost, "tier", ""))
+        : item(TIERS[g.tier].name, "top machine", `The machine is complete: ${TIERS[g.tier].perSecond} bubbles a second by itself.`, `<button class="btn small" disabled>Max</button>`));
       const spike = SPIKES[g.spikes + 1];
       const have = SPIKES[g.spikes];
       if (!spike) out.push(item(have.name, "top spikes", `The wall pays ×${have.pay} for every bubble it pops.`, `<button class="btn small" disabled>Max</button>`));

@@ -18,15 +18,17 @@ export interface MachineTier {
   cost: number;
   /** Gadgets that can be out in the arena at once. */
   slots: number;
+  /** Bubbles the machine blows each second by itself, while it has room.  The wand does nothing alone. */
+  perSecond: number;
 }
 
 export const TIERS: MachineTier[] = [
-  { name: "Bubble Wand", capacity: 6, nozzles: 1, cost: 0, slots: 3 },
-  { name: "Bubble Blower", capacity: 14, nozzles: 2, cost: 50, slots: 4 },
-  { name: "Bubble Generator", capacity: 30, nozzles: 3, cost: 3800, slots: 6 },
-  { name: "Bubble Factory", capacity: 60, nozzles: 4, cost: 180000, slots: 8 },
-  { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 1900000, slots: 10 },
-  { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 26000000, slots: 12 },
+  { name: "Bubble Wand", capacity: 6, nozzles: 1, cost: 0, slots: 3, perSecond: 0 },
+  { name: "Bubble Blower", capacity: 14, nozzles: 2, cost: 50, slots: 4, perSecond: 0.5 },
+  { name: "Bubble Generator", capacity: 30, nozzles: 3, cost: 3800, slots: 6, perSecond: 1.5 },
+  { name: "Bubble Factory", capacity: 60, nozzles: 4, cost: 180000, slots: 8, perSecond: 4 },
+  { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 1900000, slots: 10, perSecond: 8 },
+  { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 26000000, slots: 12, perSecond: 16 },
 ];
 
 export interface SpikeLevel {

@@ -18,6 +18,7 @@ function put(g: Game, x: number, y: number, colour: number, special: Special = "
 function empty(seed = 1): Game {
   const g = new Game(seed);
   g.setLayout({ x: 0, y: 0, w: 1300, h: 640 }, [{ x: 40, y: 600, dx: 0.5, dy: -0.87 }]);
+  g.auto = false; // these tests place their own bubbles; the machine's own blowing has its tests below
   return g;
 }
 
@@ -660,5 +661,27 @@ describe("saving", () => {
     expect(v1.wallet).toBe(77);
     expect(v1.tier).toBe(2);
     expect(v1.unlocks).toEqual({});
+  });
+});
+
+describe("a machine blows by itself", () => {
+  it("the wand does nothing alone", () => {
+    const g = empty();
+    g.auto = true;
+    run(g, 10);
+    expect(g.bubbles.length).toBe(0);
+  });
+
+  it("a machine blows its bubbles a second, and stops when it is full", () => {
+    const g = empty();
+    g.auto = true;
+    g.tier = 2; // 1.5 a second
+    const fx = run(g, 4);
+    const blown = fx.filter((f) => f.kind === "spawn").length;
+    expect(blown).toBeGreaterThanOrEqual(5);
+    expect(blown).toBeLessThanOrEqual(7);
+    g.tier = 5;
+    run(g, 5);
+    expect(g.liveCount()).toBeLessThanOrEqual(g.capacity());
   });
 });

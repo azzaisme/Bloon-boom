@@ -18,7 +18,7 @@ Add `?debug` to the address for a frame-rate readout.
 
 ## How to play
 
-- **Blow.** Hold **Hold to blow** (or B) and bubbles stream out until you let go or the machine is full. Nothing refills by itself.
+- **Blow.** Hold **Hold to blow** (or B) and bubbles stream out until you let go or the machine is full. Each machine also blows by itself, from half a bubble a second up to 16, while it has room; the first wand does nothing alone. Every bubble wears what it is worth right now, and the number jumps each time its value steps up.
 - **The breeze and the wall.** Every bubble drifts right and pops at the spike wall. Its points grow with its age (ripe bubbles glow), and the breeze pushes an old bubble harder, so every path ends.
 - **Coins.** A popped bubble drops a coin worth its points; it falls to the floor of the arena. Sweep the pointer or a finger along the floor to collect (or press C). Only collected coins can be spent; coins left lying are kept in the save. A crowded floor merges coins, never loses them.
 - **Colours.** You start with clear bubbles, worth 1. Cyan, mint, purple, amber and rose are bought in that order in the shop, and each is worth twice the one before (2, 4, 8, 16, 32). The nozzles blow every colour you own; a rainbow pays like your best colour; the paint hoop paints only colours you own.
@@ -70,7 +70,7 @@ Not done: giantism, prism, contagion, compression, compound rewards, last stand,
 - **Every loop ends.** The breeze grows 4% stronger per second a bubble has lived; a bubble gets nine seconds of whirlpool and two portal trips in its life; at 70 seconds it pops where it is.
 - **No popping by hand.** Pins were tried and dropped: once spikes were upgraded, letting the wall pop a bubble paid as much as popping it yourself. The player blows, lays out gadgets and collects.
 - **Prices** rise with the machine a thing arrives with (x1.5, x4, x14, x35, x90, x200 on the base price), and levels cost x2.1 each. Machines cost 60, 2,500, 60,000, 500,000 and 6,000,000; spikes 300, 25,000, 700,000 and 15,000,000.
-- **Pacing.** A bot that blows whenever it can, sweeps up coins twice a second, buys the cheapest thing and never moves a gadget reaches the machines at about 1, 6, 14, 24 and 34 minutes. Prices climb steeply by machine because each new colour doubles what a bubble is worth. A player who builds paths earns more per bubble; a player who idles earns nothing. First pass: not tuned with people.
+- **Pacing.** A bot that blows whenever it can, sweeps up coins twice a second, buys the cheapest thing and never moves a gadget reaches the machines at about 1, 6, 13, 21 and 32 minutes. Prices climb steeply by machine because each new colour doubles what a bubble is worth. A player who builds paths earns more per bubble; a player who idles earns nothing. First pass: not tuned with people.
 - **Colour runs.** Each nozzle blows runs of two to four bubbles of one colour that fly together, so a batch has groups to aim at.
 - **Hoops** have charges per batch so one hoop cannot convert a whole late batch.
 - **Old saves** (version 1) keep their points, machine and statistics; their upgrades and hoops belonged to the old rules and are dropped.
