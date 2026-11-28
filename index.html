@@ -14,7 +14,7 @@
         <div class="stat" id="points-stat" title="Points to spend. The small number is what still lies on the floor."><span class="label">Points <span id="floor"></span></span><span id="wallet" class="value">0</span><i id="goal"><i id="goal-fill"></i></i></div>
         <div class="stat" title="Bubbles popped in all"><span class="label">Popped</span><span id="pops" class="value">0</span></div>
         <div class="stat" title="Longest chain"><span class="label">Best chain</span><span id="best" class="value">0</span></div>
-        <div class="stat" title="Things unlocked"><span class="label">Unlocked</span><span id="collected" class="value">0 / 65</span></div>
+        <div class="stat" title="Things unlocked"><span class="label">Unlocked</span><span id="collected" class="value">0 / 68</span></div>
         <div id="heat" title="Heat: fill it for a frenzy on your next pop">
           <div id="heat-fill"></div><span id="heat-label">Heat</span>
         </div>
@@ -26,6 +26,7 @@
         <div id="hint" role="status" aria-live="polite"></div>
         <div id="result" aria-live="polite"></div>
         <div id="banner" aria-hidden="true"></div>
+        <div id="toasts" aria-live="polite"></div>
         <section id="tutor" hidden aria-live="polite" aria-label="Tutorial">
           <b id="tutor-step"></b>
           <p id="tutor-text"></p>
@@ -55,7 +56,7 @@
             <button class="tab" data-tab="gadgets" role="tab">Gadgets</button>
             <button class="tab" data-tab="hoops" role="tab">Hoops</button>
             <button class="tab" data-tab="boosts" role="tab">Boosts</button>
-            <button class="tab" data-tab="stars" role="tab" id="stars-tab" hidden aria-label="Star perks">★</button>
+            <button class="tab" data-tab="stars" role="tab" id="stars-tab" aria-label="Stars: goals and perks">★</button>
           </div>
           <button id="close-shop" class="btn small" aria-label="Close shop">✕</button>
         </div>

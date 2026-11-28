@@ -1,4 +1,4 @@
-import { PERKS, SPIKES, STARS, TIERS, UNLOCKS, UNLOCK_TOTAL, type UnlockGroup } from "../config/balance";
+import { ACHIEVEMENTS, PERKS, SPIKES, STARS, TIERS, UNLOCKS, UNLOCK_TOTAL, type UnlockGroup } from "../config/balance";
 import type { Game } from "../game/game";
 import type { CascadeResult, Settings } from "../game/types";
 
@@ -211,6 +211,14 @@ export class Ui {
     el.classList.add("show");
   }
 
+  /** A small note that slides in at the top right, for a goal done. */
+  toast(text: string, small: string): void {
+    const el = Object.assign(document.createElement("div"), { className: "toast" });
+    el.append(text, Object.assign(document.createElement("b"), { textContent: small }));
+    $("toasts").appendChild(el);
+    window.setTimeout(() => el.remove(), 3600);
+  }
+
   private flying = 0;
   /** Coins picked up fly, as a number, from where they lay to the points. */
   fly(x: number, y: number, value: number): void {
@@ -287,7 +295,6 @@ export class Ui {
       const perks = PERKS.filter((p) => { const c = g.perkCost(p.id); return c !== null && c <= g.stars; }).length;
       badge($("open-shop"), can.length);
       document.querySelectorAll<HTMLElement>(".tab").forEach((el) => badge(el, el.dataset.tab === "stars" ? perks : can.filter((o) => o.tab === el.dataset.tab).length));
-      $("stars-tab").hidden = g.stars === 0 && g.stats.rebirths === 0;
       const goal = offers.reduce<(typeof offers)[number] | null>((a, o) => (!a || o.cost < a.cost ? o : a), null);
       const near = goal ? Math.min(1, g.wallet / goal.cost) : 0;
       $("goal-fill").style.width = `${near * 100}%`;
@@ -321,7 +328,7 @@ export class Ui {
 
   private renderShop(): void {
     const g = this.game;
-    const key = [this.tab, ...PERKS.map((p) => g.perk(p.id)), g.wallet, g.tier, g.spikes, g.stars, g.starsWaiting(), performance.now() < this.rebirthArmed, g.placed(), ...UNLOCKS.map((u) => g.level(u.id)), ...g.gadgets.map((o) => (o.stowed ? 1 : 0))].join("|");
+    const key = [this.tab, ...PERKS.map((p) => g.perk(p.id)), g.achieved.size, this.tab === "stars" ? ACHIEVEMENTS.map((a) => Math.floor(Math.min(1, g.progress(a) / a.goal) * 50)).join("") : "", g.wallet, g.tier, g.spikes, g.stars, g.starsWaiting(), performance.now() < this.rebirthArmed, g.placed(), ...UNLOCKS.map((u) => g.level(u.id)), ...g.gadgets.map((o) => (o.stowed ? 1 : 0))].join("|");
     if (key === this.shopKey) return;
     this.shopKey = key;
     document.querySelectorAll<HTMLButtonElement>(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === this.tab)));
@@ -335,7 +342,7 @@ export class Ui {
     if (this.tab === "machine") {
       const next = TIERS[g.tier + 1];
       out.push(next
-        ? item(next.name, `machine ${g.tier + 2} of ${TIERS.length}`, `Blows ${next.perSecond} ${next.perSecond === 1 ? "bubble" : "bubbles"} a second by itself (now ${TIERS[g.tier].perSecond}). Holds ${next.capacity} bubbles (now ${TIERS[g.tier].capacity}), ${next.nozzles} nozzles (now ${TIERS[g.tier].nozzles}), ${next.slots} gadgets out at once (now ${TIERS[g.tier].slots}). Opens new things in every tab.`, buyButton(next.cost, "tier", ""))
+        ? item(next.name, `machine ${g.tier + 2} of ${TIERS.length}`, `${next.rule ? `${next.rule} ` : ""}Blows ${next.perSecond} ${next.perSecond === 1 ? "bubble" : "bubbles"} a second by itself (now ${TIERS[g.tier].perSecond}). Holds ${next.capacity} bubbles (now ${TIERS[g.tier].capacity}), ${next.nozzles} nozzles (now ${TIERS[g.tier].nozzles}), ${next.slots} gadgets out at once (now ${TIERS[g.tier].slots}). Opens new things in every tab.`, buyButton(next.cost, "tier", ""))
         : item(TIERS[g.tier].name, "top machine", `The machine is complete: ${TIERS[g.tier].perSecond} bubbles a second by itself.`, `<button class="btn small" disabled>Max</button>`));
       const spike = SPIKES[g.spikes + 1];
       const have = SPIKES[g.spikes];
@@ -358,13 +365,23 @@ export class Ui {
       }
       out.push(`<p class="note">Unlocked ${g.collected()} of ${UNLOCK_TOTAL}. Best single bubble: ${fmt(g.stats.bestBubble)} points.</p>`);
     } else if (this.tab === "stars") {
-      out.push(`<p class="note">You hold ★ ${g.stars}: every bubble pays ×${g.starBonus().toFixed(2)}. Perks cost stars and last through every start over. A star you spend stops adding to pay, so choose.</p>`);
+      out.push(`<p class="note">You hold ★ ${g.stars}: every bubble pays ×${g.starBonus().toFixed(2)}. Stars come from goals (below) and from starting over. Perks cost stars and last for good. A star you spend stops adding to pay, so choose.</p>`);
       for (const p of PERKS) {
         const l = g.perk(p.id);
         const cost = g.perkCost(p.id);
         out.push(item(p.name, `level ${l} of ${p.costs.length}`, cost === null ? "At its best." : p.describe(l),
           cost === null ? `<button class="btn small" disabled>Max</button>`
             : `<button class="btn small ${g.stars >= cost ? "can" : ""}" data-act="perk" data-id="${p.id}" ${g.stars >= cost ? "" : "disabled"}>${cost} ★</button>`, l ? "owned" : ""));
+      }
+      // goals: the nearest first, the done ones last
+      const todo = ACHIEVEMENTS.filter((a) => !g.achieved.has(a.id)).sort((a, b) => g.progress(b) / b.goal - g.progress(a) / a.goal);
+      out.push(`<p class="note">Goals: ${g.achieved.size} of ${ACHIEVEMENTS.length} done. Each pays stars the first time.</p>`);
+      for (const a of todo) {
+        const have = Math.min(a.goal, g.progress(a));
+        out.push(`<div class="item goal"><h3>${a.name}<span class="lvl">+${a.stars} ★</span></h3><p>${a.text} · ${fmt(have)} / ${fmt(a.goal)}</p><i class="bar"><i style="width:${(have / a.goal) * 100}%"></i></i></div>`);
+      }
+      for (const a of ACHIEVEMENTS.filter((o) => g.achieved.has(o.id))) {
+        out.push(`<div class="item goal done"><h3>✓ ${a.name}<span class="lvl">+${a.stars} ★</span></h3><p>${a.text}</p></div>`);
       }
     } else {
       const notes: Record<UnlockGroup, string> = {

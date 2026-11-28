@@ -1,4 +1,4 @@
-import { PERKS, UNLOCKS } from "../config/balance";
+import { ACHIEVEMENTS, PERKS, TIERS, UNLOCKS } from "../config/balance";
 import type { SaveData, Settings } from "../game/types";
 
 export const SAVE_KEY = "popfinity.save";
@@ -50,7 +50,7 @@ export function parseSave(raw: string | null): SaveData | null {
     v: 2,
     wallet: Math.floor(num(d.wallet, 0)),
     loose: old ? 0 : Math.floor(num(d.loose, 0)),
-    tier: Math.floor(num(d.tier, 0, 0, 5)),
+    tier: Math.floor(num(d.tier, 0, 0, TIERS.length - 1)),
     spikes: old ? 0 : Math.floor(num(d.spikes, 0, 0, 4)),
     unlocks,
     gadgets,
@@ -64,8 +64,10 @@ export function parseSave(raw: string | null): SaveData | null {
       bestBubble: Math.floor(num(st.bestBubble, 0)),
       runPoints: Math.floor(num(st.runPoints, num(st.lifetimePoints, 0))),
       rebirths: Math.floor(num(st.rebirths, 0)),
+      jackpots: Math.floor(num(st.jackpots, 0)),
     },
     stars: Math.floor(num(d.stars, 0)),
+    achieved: Array.isArray(d.achieved) ? ACHIEVEMENTS.map((a) => a.id).filter((id) => (d.achieved as unknown[]).includes(id)) : [],
     perks: Object.fromEntries(PERKS.map((p) => [p.id, Math.floor(num(obj(d.perks)[p.id], 0, 0, p.costs.length))]).filter(([, l]) => (l as number) > 0)),
     settings: {
       volume: num(se.volume, DEFAULT_SETTINGS.volume, 0, 1),

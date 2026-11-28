@@ -51,12 +51,22 @@ export function drawMachine(ctx: CanvasRenderingContext2D, L: Layout, s: Machine
   const k = Math.min(((bodyH * 4) / 3) / HEIGHT, m.w / total);
   const wide = Math.min(1.08, m.w / (total * k));
   let x0 = m.x;
-  for (let i = 1; i <= s.tier; i++) {
+  const ends: number[] = [];
+  const built = Math.min(s.tier, WIDTH.length);
+  for (let i = 1; i <= built; i++) {
     const w = WIDTH[i - 1] * k * wide;
     const fresh = i === s.tier && !s.still ? s.upgrade : 0;
     const drop = Math.sin(fresh * Math.PI) * 14; // a new section drops in with a bounce
     atlas.stretch(ctx, `section-${i}`, x0, floor - HEIGHT * k - drop, w - 4, HEIGHT * k);
     x0 += w;
+    ends.push(x0);
+  }
+  // each machine past the fifth bolts a medal onto the row, at the seams of its last sections
+  for (let i = WIDTH.length + 1; i <= s.tier; i++) {
+    const fresh = i === s.tier && !s.still ? s.upgrade : 0;
+    const size = 1 + Math.sin(fresh * Math.PI) * 0.6;
+    const bob = s.still ? 0 : Math.sin(s.time * 2 + i) * 2;
+    atlas.draw(ctx, `medal-${i - WIDTH.length - 1}`, (ends[i - 4] ?? x0) - (i - 4 === ends.length - 1 ? 30 : 6), floor - HEIGHT * k * 0.72 + bob, { sx: size * k * 1.5, sy: size * k * 1.5, rot: s.still ? 0 : Math.sin(s.time * 1.3 + i) * 0.12 });
   }
 
   // nozzles on the manifold, pointing where their bubbles go

@@ -260,6 +260,16 @@ def line(pts, t, size, colour=INK):
     ink(pts, t, size, colour, taper=False, flat=True)
 
 
+def medal(metal, gem):
+    """A plate bolted onto the machine for each one built past the Quantum Bubbler."""
+    def draw(t):
+        fill(star_pts(0, 0, 27), INK, t)
+        fill(star_pts(0, 0, 22), metal, t)
+        disc(0, 0, 11, gem, t, 4)
+        fill(oval(-4, -5, 3.4, 2, 10), "#fffdf2dd", t.at(0, 0, rot=-35))
+    return draw
+
+
 def coin(metal):
     def draw(t):
         disc(0, 0, 20, metal, t, 5)
@@ -692,6 +702,8 @@ def ui_things():
 def things():
     """(name, width, height, pixels per unit, draw) for every sprite outside the bubble atlas."""
     out = [("coin-0", 50, 50, 2, coin("#d99a5b")), ("coin-1", 50, 50, 2, coin("#e6e2d3")), ("coin-2", 50, 50, 2, coin("#ffd447"))]
+    out += [("medal-0", 60, 60, 2, medal("#ffd447", "#ff6a9c")), ("medal-1", 60, 60, 2, medal("#c9d2e3", "#5fd98a")),
+            ("medal-2", 60, 60, 2, medal("#7fe6ff", "#ffe45c"))]
     for level in range(5):
         out += [(f"spike-{level}-0", 40, 48, 2, spike(level, 0)), (f"spike-{level}-1", 40, 48, 2, spike(level, 1)),
                 (f"wall-{level}", 38, 126, 2, wall(level))]

@@ -20,16 +20,25 @@ export interface MachineTier {
   slots: number;
   /** Bubbles the machine blows each second by itself, while it has room.  The wand does nothing alone. */
   perSecond: number;
+  /** A rule of its own that this machine brings, in words. */
+  rule?: string;
 }
 
 export const TIERS: MachineTier[] = [
   { name: "Bubble Wand", capacity: 6, nozzles: 1, cost: 0, slots: 3, perSecond: 0 },
   { name: "Bubble Blower", capacity: 14, nozzles: 2, cost: 50, slots: 4, perSecond: 0.5 },
-  { name: "Bubble Generator", capacity: 30, nozzles: 3, cost: 12000, slots: 6, perSecond: 1.5 },
-  { name: "Bubble Factory", capacity: 60, nozzles: 4, cost: 2000000, slots: 8, perSecond: 4 },
-  { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 60000000, slots: 10, perSecond: 8 },
-  { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 2000000000, slots: 12, perSecond: 16 },
+  { name: "Bubble Generator", capacity: 30, nozzles: 3, cost: 20000, slots: 6, perSecond: 1.5 },
+  { name: "Bubble Factory", capacity: 60, nozzles: 4, cost: 15000000, slots: 8, perSecond: 4 },
+  { name: "Bubble Reactor", capacity: 110, nozzles: 6, cost: 1000000000, slots: 10, perSecond: 8 },
+  { name: "Quantum Bubbler", capacity: 200, nozzles: 8, cost: 40000000000, slots: 12, perSecond: 16 },
+  // past the top of the building: the same eight nozzles, and each machine changes a rule
+  { name: "Bubble Foundry", capacity: 200, nozzles: 8, cost: 400000000000, slots: 14, perSecond: 20, rule: "Bubbles are born already ripened, as if four seconds old." },
+  { name: "Star Forge", capacity: 200, nozzles: 8, cost: 500000000000, slots: 16, perSecond: 26, rule: "A chain's multiplier can climb twice as high." },
+  { name: "Infinity Bubbler", capacity: 200, nozzles: 8, cost: 1000000000000, slots: 18, perSecond: 34, rule: "Giants are three times as common, and the Heat bar fills twice as fast." },
 ];
+
+/** The rules the machines past the Quantum Bubbler bring. */
+export const LATE = { foundry: 6, forge: 7, infinity: 8, bornAge: 4, comboCap: 2, giants: 3, heat: 2 };
 
 export interface SpikeLevel {
   name: string;
@@ -189,15 +198,31 @@ export interface Unlock {
 }
 
 /** Prices climb with the machine a thing arrives with: income does too. */
-const TIER_PRICE = [2.2, 12, 120, 1000, 6000, 30000];
+const TIER_PRICE = [2.2, 12, 240, 4000, 60000, 600000, 600000, 600000, 600000];
 const price = (cost: number, tier: number): number => {
   const v = cost * TIER_PRICE[tier];
   const unit = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1);
   return Math.round(v / unit) * unit;
 };
 
-const type = (id: string, name: string, cost: number, tier: number, text: string): Unlock =>
-  ({ id: `type-${id}`, group: "types", name, cost: price(cost, tier), tier, max: 1, describe: () => text, special: id as Unlock["special"] });
+/** What each level of a special bubble past the first adds. */
+export const TYPE = {
+  levels: 5,
+  chance: 0.15,
+  pay: 0.25,
+  bombReach: 0.15,
+  heartSeconds: 2,
+  twinAge: 0.1,
+  clockRate: 0.5,
+  magnetRange: 0.15,
+  ghostAge: 3,
+  rainbowReach: 0.1,
+};
+
+/** A special bubble is unlocked once, then levelled: every level makes it commoner and its power stronger. */
+const type = (id: string, name: string, cost: number, tier: number, text: string, more: string): Unlock =>
+  ({ id: `type-${id}`, group: "types", name, cost: price(cost, tier), tier, max: TYPE.levels, scale: 5,
+    describe: (l) => (l === 0 ? text : `Next level: ${Math.round(TYPE.chance * 100)}% more common, and ${more}.`), special: id as Unlock["special"] });
 const colour = (index: number, name: string, cost: number, tier: number): Unlock => ({
   id: `colour-${index}`, group: "types", name, cost: price(cost, tier), tier, max: 1, colour: index,
   needs: index > 1 ? `colour-${index - 1}` : undefined,
@@ -212,7 +237,7 @@ const boost = (id: string, name: string, cost: number, tier: number, max: number
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-/** The 49 things to unlock besides the five machines and four sets of spikes: 58 in all. */
+/** Everything to unlock besides the machines and the sets of spikes. */
 export const UNLOCKS: Unlock[] = [
   // colours: bubbles start clear; each colour pays double the one before and must be unlocked in turn
   colour(1, "Blue bubbles", 20, 0),
@@ -222,16 +247,16 @@ export const UNLOCKS: Unlock[] = [
   colour(5, "Pink bubbles", 2500, 4),
 
   // bubble types: each takes the shape of its power
-  type("gold", "Gem bubble", 40, 0, "Cut like a gem. Pays ×15."),
-  type("bonus", "Star bubble", 60, 0, "Star shaped. Pays ×4."),
-  type("bomb", "Bomb bubble", 140, 1, "A bomb with a fuse. Its wave reaches almost twice as far."),
-  type("lightning", "Bolt bubble", 180, 1, "A lightning bolt. Its pop jumps to three bubbles of any colour."),
-  type("heart", "Heart bubble", 900, 2, "A heart. Its pop ripens every bubble in reach by six seconds."),
-  type("twin", "Twin bubble", 1200, 2, "Two bubbles stuck together. It pops into two plain ones."),
-  type("clock", "Clock bubble", 6000, 3, "An alarm clock. It ripens three times as fast."),
-  type("magnet", "Magnet bubble", 8000, 3, "A horseshoe magnet. It drags its own colour along with it."),
-  type("ghost", "Ghost bubble", 60000, 4, "A ghost. It drifts through the spike wall once and comes round again."),
-  type("rainbow", "Rainbow bubble", 90000, 4, "Striped. Its wave pops every colour, and it pays like your best colour."),
+  type("gold", "Gem bubble", 40, 0, "Cut like a gem. Pays ×15.", "pays 25% more"),
+  type("bonus", "Star bubble", 60, 0, "Star shaped. Pays ×4.", "pays 25% more"),
+  type("bomb", "Bomb bubble", 140, 1, "A bomb with a fuse. Its wave reaches almost twice as far.", "its wave reaches 15% further"),
+  type("lightning", "Bolt bubble", 180, 1, "A lightning bolt. Its pop jumps to three bubbles of any colour.", "jumps to one more bubble"),
+  type("heart", "Heart bubble", 900, 2, "A heart. Its pop ripens every bubble in reach by six seconds.", "ripens them two seconds more"),
+  type("twin", "Twin bubble", 1200, 2, "Two bubbles stuck together. It pops into two plain ones.", "its two bubbles keep more of its age"),
+  type("clock", "Clock bubble", 6000, 3, "An alarm clock. It ripens three times as fast.", "ripens faster still"),
+  type("magnet", "Magnet bubble", 8000, 3, "A horseshoe magnet. It drags its own colour along with it.", "pulls from 15% further"),
+  type("ghost", "Ghost bubble", 60000, 4, "A ghost. It drifts through the spike wall once and comes round again.", "comes round older"),
+  type("rainbow", "Rainbow bubble", 90000, 4, "Striped. Its wave pops every colour, and it pays like your best colour.", "its wave reaches 10% further"),
 
   // gadgets: placed in the arena, dragged anywhere, tapped to turn
   gadget("fan", "fan", "Fan", 12, 0, "Blows bubbles the way it points. Tap it to turn it."),
@@ -369,9 +394,9 @@ export const STARS = {
   /** Machine tier from which starting over is offered. */
   tier: 2,
   /** Stars for a run are the cube root of its points over this. */
-  per: 2000000,
+  per: 250000,
   /** What each star adds to every bubble's pay. */
-  bonus: 0.1,
+  bonus: 0.05,
 };
 
 export const PHYSICS = {
@@ -380,3 +405,53 @@ export const PHYSICS = {
   wander: 16,
   push: 15,
 };
+
+
+/** A feat that pays soap stars the first time it is done. */
+export interface Achievement {
+  id: string;
+  name: string;
+  /** What to do, in words. */
+  text: string;
+  stars: number;
+  /** Which number it watches, and how far that has to get. */
+  stat: "pops" | "chain" | "bubble" | "points" | "tier" | "jackpots" | "rebirths" | "unlocks" | "spikes" | "colours";
+  goal: number;
+}
+
+const feat = (stat: Achievement["stat"], goal: number, stars: number, name: string, text: string): Achievement =>
+  ({ id: `${stat}-${goal}`, name, text, stars, stat, goal });
+
+export const ACHIEVEMENTS: Achievement[] = [
+  feat("pops", 100, 1, "First hundred", "Pop 100 bubbles"),
+  feat("pops", 1000, 1, "Popper", "Pop 1,000 bubbles"),
+  feat("pops", 10000, 1, "Pop star", "Pop 10,000 bubbles"),
+  feat("pops", 100000, 2, "Pop idol", "Pop 100,000 bubbles"),
+  feat("pops", 1000000, 3, "Pop legend", "Pop a million bubbles"),
+  feat("chain", 10, 1, "Chain gang", "Make a chain of 10"),
+  feat("chain", 25, 1, "Domino", "Make a chain of 25"),
+  feat("chain", 50, 1, "Avalanche", "Make a chain of 50"),
+  feat("chain", 100, 2, "Century", "Make a chain of 100"),
+  feat("chain", 200, 3, "The whole room", "Make a chain of 200"),
+  feat("bubble", 100, 1, "A good one", "Pop one bubble worth 100"),
+  feat("bubble", 10000, 1, "A great one", "Pop one bubble worth 10,000"),
+  feat("bubble", 1000000, 2, "Million bubble", "Pop one bubble worth a million"),
+  feat("bubble", 1000000000, 3, "Billion bubble", "Pop one bubble worth a billion"),
+  feat("points", 10000, 1, "Pocket change", "Earn 10,000 points in all"),
+  feat("points", 1000000, 1, "Millionaire", "Earn a million points in all"),
+  feat("points", 1000000000, 2, "Billionaire", "Earn a billion points in all"),
+  feat("points", 1000000000000, 3, "Trillionaire", "Earn a trillion points in all"),
+  feat("tier", 1, 1, "Machine age", "Build the Bubble Blower"),
+  feat("tier", 3, 1, "Factory floor", "Build the Bubble Factory"),
+  feat("tier", 5, 2, "Quantum leap", "Build the Quantum Bubbler"),
+  feat("tier", 8, 3, "To infinity", "Build the Infinity Bubbler"),
+  feat("colours", 6, 1, "Full palette", "Unlock every colour"),
+  feat("spikes", 4, 2, "Sharpest in town", "Buy the best spikes"),
+  feat("jackpots", 1, 1, "Jackpot!", "Pop a giant"),
+  feat("jackpots", 10, 2, "Giant slayer", "Pop 10 giants"),
+  feat("jackpots", 50, 3, "Giant farmer", "Pop 50 giants"),
+  feat("unlocks", 30, 1, "Collector", "Unlock 30 things"),
+  feat("unlocks", 60, 2, "Hoarder", "Unlock 60 things"),
+  feat("rebirths", 1, 2, "Born again", "Start over once"),
+  feat("rebirths", 5, 3, "Old soul", "Start over five times"),
+];

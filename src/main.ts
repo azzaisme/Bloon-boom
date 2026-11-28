@@ -311,6 +311,12 @@ function frame(now: number): void {
       } else if (f.kind === "frenzyReady") audio.chime(9);
       else if (f.kind === "cascadeEnd") ui.showResult(f.result);
       else if (f.kind === "helped") dirty = true;
+      else if (f.kind === "achieved") {
+        dirty = true;
+        audio.chime(8);
+        window.setTimeout(() => audio.chime(12), 110);
+        ui.toast(`✓ ${f.name}`, `+${f.stars} ★`);
+      }
       else if (f.kind === "jackpot") {
         if (f.born) audio.chime(11);
         else {

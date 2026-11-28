@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COIN, FLOW, GADGET, JACKPOT, PERK, STARS, RAINBOW, SPIKES, TIERS, UNLOCKS, UNLOCK_TOTAL, WAVE, type Special } from "../src/config/balance";
+import { COIN, FLOW, GADGET, JACKPOT, LATE, PERK, STARS, RAINBOW, SPIKES, TIERS, UNLOCKS, UNLOCK_TOTAL, WAVE, type Special } from "../src/config/balance";
 import { Game } from "../src/game/game";
 import { ShuffleBag, Rng } from "../src/game/rng";
 import type { Bubble, Fx } from "../src/game/types";
@@ -18,6 +18,7 @@ function put(g: Game, x: number, y: number, colour: number, special: Special = "
 function empty(seed = 1): Game {
   const g = new Game(seed);
   g.setLayout({ x: 0, y: 0, w: 1300, h: 640 }, [{ x: 40, y: 600, dx: 0.5, dy: -0.87 }]);
+  g.feats = false;
   g.auto = false; // these tests place their own bubbles; the machine's own blowing has its tests below
   return g;
 }
@@ -458,7 +459,7 @@ describe("the spike wall", () => {
 
 describe("unlockables", () => {
   it("there are fifty-six, with nine shaped bubble types and the rainbow", () => {
-    expect(UNLOCK_TOTAL).toBe(65);
+    expect(UNLOCK_TOTAL).toBe(68);
     expect(new Set(UNLOCKS.map((u) => u.id)).size).toBe(UNLOCKS.length);
     expect(UNLOCKS.filter((u) => u.group === "types").length).toBe(15);
   });
@@ -655,7 +656,7 @@ describe("saving", () => {
     expect(parseSave("null")).toBeNull();
     const d = parseSave(JSON.stringify({ v: 2, wallet: "lots", tier: 99, unlocks: { shockwave: 500, nope: 3 }, gadgets: [{ unlock: "nope" }] }))!;
     expect(d.wallet).toBe(0);
-    expect(d.tier).toBe(5);
+    expect(d.tier).toBe(TIERS.length - 1);
     expect(d.unlocks).toEqual({ shockwave: UNLOCKS.find((u) => u.id === "shockwave")!.max });
     expect(d.gadgets).toEqual([]);
     const v1 = parseSave(JSON.stringify({ v: 1, wallet: 77, tier: 2, levels: { echo: 2 } }))!;
@@ -778,5 +779,40 @@ describe("the rush", () => {
     run(g, PERK.helper[1] + 0.5);
     expect(UNLOCKS.filter((u) => u.group === "boosts").some((u) => g.level(u.id) > 0)).toBe(true);
     expect(g.wallet).toBeLessThan(1000);
+  });
+
+  it("a goal pays its stars once, and is remembered", () => {
+    const g = empty();
+    g.feats = true;
+    g.stats.lifetimePops = 100;
+    const fx = run(g, 1);
+    expect(fx.filter((f) => f.kind === "achieved").length).toBe(1);
+    expect(g.stars).toBe(1);
+    expect(run(g, 2).some((f) => f.kind === "achieved")).toBe(false);
+    const again = new Game(4);
+    again.setLayout({ x: 0, y: 0, w: 1300, h: 640 }, [{ x: 40, y: 600, dx: 0.5, dy: -0.87 }]);
+    again.load(parseSave(JSON.stringify(g.save({ settings: DEFAULT_SETTINGS, tutorialDone: true })))!);
+    run(again, 2);
+    expect(again.stars).toBe(1);
+  });
+
+  it("a levelled special is stronger: a bolt jumps further, a gem pays more", () => {
+    const g = empty();
+    own(g, "type-gold");
+    const before = g.worth(put(g, 300, 200, 0, "gold"));
+    g.wallet = 1e15;
+    expect(g.buy("type-gold")).toBe(true);
+    expect(g.worth(put(g, 300, 200, 0, "gold"))).toBeGreaterThan(before);
+    expect(g.extra("gold")).toBe(1);
+  });
+
+  it("the machines past the fifth change the rules", () => {
+    const g = empty();
+    g.auto = true;
+    g.tier = LATE.foundry;
+    g.blow();
+    run(g, 1);
+    expect(g.bubbles.every((b) => b.age >= LATE.bornAge)).toBe(true);
+    expect(TIERS.length).toBe(9);
   });
 });

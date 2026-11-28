@@ -1,5 +1,5 @@
 import {
-  BUBBLE, COIN, COLOURS, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, JACKPOT, UPGRADE, PERK, PERKS, CHAIN_BONUS, STARS, REWARD, SPIKES, TANK_PER_LEVEL, TIERS,
+  BUBBLE, COIN, COLOURS, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, JACKPOT, UPGRADE, PERK, PERKS, TYPE, ACHIEVEMENTS, LATE, type Achievement, CHAIN_BONUS, STARS, REWARD, SPIKES, TANK_PER_LEVEL, TIERS,
   UNLOCKS, WAVE, colourValue, type HoopType, type Special, type Unlock,
 } from "../config/balance";
 import { Rng } from "./rng";
@@ -34,7 +34,12 @@ export class Game {
   pressure = PRESSURE.default;
   heat = 0;
   frenzyArmed = false;
-  stats: Stats = { lifetimePops: 0, lifetimePoints: 0, bestChain: 0, bestBubble: 0, runPoints: 0, rebirths: 0 };
+  stats: Stats = { lifetimePops: 0, lifetimePoints: 0, bestChain: 0, bestBubble: 0, runPoints: 0, rebirths: 0, jackpots: 0 };
+  /** Achievements done. */
+  achieved = new Set<string>();
+  /** Off, no achievement is paid: for tests that compare what bubbles pay. */
+  feats = true;
+  private featTimer = 0;
   /** Soap stars: kept through every start over, each adds to every bubble's pay. */
   stars = 0;
   /** Star perks bought: kept through every start over. */
@@ -88,6 +93,11 @@ export class Game {
 
   capacity(): number {
     return Math.round(TIERS[this.tier].capacity * (1 + this.level("tank") * TANK_PER_LEVEL));
+  }
+
+  /** Levels of a special bubble past the one that unlocked it. */
+  extra(type: string): number {
+    return Math.max(0, this.level(`type-${type}`) - 1);
   }
 
   /** What a frenzy multiplies a chain's pay by. */
@@ -175,20 +185,21 @@ export class Game {
   private rollBubble(r: number, colour: number): Bubble {
     const lucky = 1 + FLOW.luckyPerLevel * this.level("lucky");
     let special: Special = "normal";
-    if (this.level("type-rainbow") && this.rng.next() < POWER.rainbowChance * lucky) colour = RAINBOW;
+    if (this.level("type-rainbow") && this.rng.next() < POWER.rainbowChance * lucky * (1 + TYPE.chance * this.extra("rainbow"))) colour = RAINBOW;
     const roll = this.rng.next();
     let edge = 0;
     for (const [name, chance] of Object.entries(POWER.chance) as Array<[Exclude<Special, "normal">, number]>) {
       if (!this.level(`type-${name}`)) continue;
-      edge += chance * lucky;
+      edge += chance * lucky * (1 + TYPE.chance * this.extra(name));
       if (roll < edge) {
         special = name;
         break;
       }
     }
     const b = this.make(r, colour, special);
+    if (this.tier >= LATE.foundry) b.age = LATE.bornAge;
     // once in a long while a machine blows a giant
-    if (this.tier > 0 && this.rng.next() < ((1 + UPGRADE.giants * this.level("giants")) * (1 + this.perk("giantseed"))) / JACKPOT.oneIn) {
+    if (this.tier > 0 && this.rng.next() < ((1 + UPGRADE.giants * this.level("giants")) * (1 + this.perk("giantseed")) * (this.tier >= LATE.infinity ? LATE.giants : 1)) / JACKPOT.oneIn) {
       b.jackpot = true;
       b.r *= JACKPOT.radius;
     }
@@ -293,6 +304,10 @@ export class Game {
     this.physics(h);
     this.fall(h);
     this.help(h);
+    if (this.feats && (this.featTimer += h) >= 0.5) {
+      this.featTimer = 0;
+      this.checkFeats();
+    }
     this.touchGadgets(h);
     this.edges();
     while (this.queue.length && this.queue[0].t <= this.time) this.run(this.queue.shift()!);
@@ -326,7 +341,7 @@ export class Game {
       if (b.special === "magnet") pull = true;
     }
     const magnet = this.level("magnetism");
-    const cell = Math.max(maxR * 2, magnet ? MAGNET.range : 0, pull ? POWER.magnetRange : 0, 24);
+    const cell = Math.max(maxR * 2, magnet ? MAGNET.range : 0, pull ? POWER.magnetRange * (1 + TYPE.magnetRange * this.extra("magnet")) : 0, 24);
     const cols = Math.max(1, Math.ceil(a.w / cell)) + 2;
     const grid = new Map<number, number[]>();
     const keyOf = (b: Bubble) => Math.floor((b.x - a.x) / cell) + 1 + cols * (Math.floor((b.y - a.y) / cell) + 1);
@@ -373,8 +388,9 @@ export class Game {
                 o.vy -= uy * f;
               }
               // a magnet bubble drags its own colour towards it, and is not dragged back
-              if (d < POWER.magnetRange) {
-                const f = POWER.magnetForce * h * (1 - d / POWER.magnetRange);
+              const range = POWER.magnetRange * (1 + TYPE.magnetRange * this.extra("magnet"));
+              if (d < range) {
+                const f = POWER.magnetForce * h * (1 - d / range);
                 if (b.special === "magnet") { o.vx -= ux * f; o.vy -= uy * f; }
                 if (o.special === "magnet") { b.vx += ux * f; b.vy += uy * f; }
               }
@@ -422,7 +438,7 @@ export class Game {
       b.prevX = b.x;
       if (b.emerge < 1) b.emerge = Math.min(1, b.emerge + h * 3.2);
       if (b.bounceWait > 0) b.bounceWait -= h;
-      let rate = b.special === "clock" ? POWER.clockRate : 1;
+      let rate = b.special === "clock" ? POWER.clockRate + TYPE.clockRate * this.extra("clock") : 1;
       let slow = 1;
       for (const g of this.gadgets) {
         if (g.stowed || (g.kind !== "lamp" && g.kind !== "freezer")) continue;
@@ -459,6 +475,7 @@ export class Game {
         if (b.special === "ghost" && !b.wrapped) {
           // a ghost goes through the wall once and comes round again
           b.wrapped = true;
+          b.age += TYPE.ghostAge * this.extra("ghost");
           b.x = a.x + b.r + 2;
           b.prevX = b.x;
           b.hoopMask = 0;
@@ -694,8 +711,8 @@ export class Game {
   /** How far this bubble's wave would reach if popped now. */
   reachOf(b: Pick<Bubble, "r" | "special" | "colour">, frenzy = this.frenzyArmed): number {
     let reach = b.r + WAVE.baseReach * (1 + WAVE.reachPerShockLevel * this.level("shockwave"));
-    if (b.special === "bomb") reach *= WAVE.bombReach;
-    if (b.colour === RAINBOW) reach *= WAVE.rainbowReach;
+    if (b.special === "bomb") reach *= WAVE.bombReach * (1 + TYPE.bombReach * this.extra("bomb"));
+    if (b.colour === RAINBOW) reach *= WAVE.rainbowReach * (1 + TYPE.rainbowReach * this.extra("rainbow"));
     if (frenzy) reach *= REWARD.frenzyReach;
     return reach;
   }
@@ -739,7 +756,8 @@ export class Game {
    *  a rainbow pays like the best colour owned. */
   rank(b: Bubble): number {
     const gems = 1 + UPGRADE.gems * this.level("gems");
-    const base = b.special === "gold" ? REWARD.gold * gems : b.special === "bonus" ? REWARD.bonus * gems : REWARD.normal;
+    const base = b.special === "gold" ? REWARD.gold * gems * (1 + TYPE.pay * this.extra("gold"))
+      : b.special === "bonus" ? REWARD.bonus * gems * (1 + TYPE.pay * this.extra("bonus")) : REWARD.normal;
     const giant = b.jackpot ? JACKPOT.pays + UPGRADE.fatGiant * this.level("fatgiant") : 1;
     return base * (1 + UPGRADE.value * this.level("value")) * colourValue(b.colour === RAINBOW ? this.colours() - 1 : b.colour) * giant * this.starBonus();
   }
@@ -766,7 +784,7 @@ export class Game {
     c.timer = FLOW.comboWindow + FLOW.comboWindowPerLevel * this.level("combo");
     b.life = "popped";
     const index = c.chain++;
-    const mult = Math.min(REWARD.comboCap, 1 + Math.floor(index / REWARD.comboEvery));
+    const mult = Math.min(REWARD.comboCap * (this.tier >= LATE.forge ? LATE.comboCap : 1), 1 + Math.floor(index / REWARD.comboEvery));
     const ripe = this.ripeness(b.age);
     let points = this.rank(b) * mult * ripe;
     if (cause === "wall") points *= SPIKES[this.spikes].pay;
@@ -778,11 +796,14 @@ export class Game {
     this.stats.lifetimePoints += points;
     this.stats.runPoints += points;
     this.stats.lifetimePops++;
-    if (b.jackpot) this.fx.push({ kind: "jackpot", x: b.x, y: b.y, points, born: false });
+    if (b.jackpot) {
+      this.stats.jackpots++;
+      this.fx.push({ kind: "jackpot", x: b.x, y: b.y, points, born: false });
+    }
     this.stats.bestBubble = Math.max(this.stats.bestBubble, points);
     this.stats.bestChain = Math.max(this.stats.bestChain, c.chain);
     if (!c.frenzy && !this.frenzyArmed) {
-      this.heat = Math.min(REWARD.heatFull, this.heat + REWARD.heatPerPop * (1 + UPGRADE.heat * this.level("heat")));
+      this.heat = Math.min(REWARD.heatFull, this.heat + REWARD.heatPerPop * (1 + UPGRADE.heat * this.level("heat")) * (this.tier >= LATE.infinity ? LATE.heat : 1));
       if (this.heat >= REWARD.heatFull) {
         this.frenzyArmed = true;
         this.fx.push({ kind: "frenzyReady" });
@@ -800,7 +821,7 @@ export class Game {
     if (b.special === "lightning") this.arc(b);
     if (b.special === "heart") {
       for (const t of this.bubbles) {
-        if (t.life !== "popped" && Math.hypot(t.x - b.x, t.y - b.y) - t.r * WAVE.targetSlack <= reach) t.age += POWER.heartSeconds;
+        if (t.life !== "popped" && Math.hypot(t.x - b.x, t.y - b.y) - t.r * WAVE.targetSlack <= reach) t.age += POWER.heartSeconds + TYPE.heartSeconds * this.extra("heart");
       }
     }
     if (b.special === "twin") {
@@ -812,7 +833,7 @@ export class Game {
         k.prevX = k.x;
         k.vx = b.vx;
         k.vy = b.vy + side * 120;
-        k.age = b.age * 0.5;
+        k.age = b.age * Math.min(1, 0.5 + TYPE.twinAge * this.extra("twin"));
         k.emerge = 0.4;
         k.hoopMask = b.hoopMask;
         k.portals = b.portals;
@@ -846,7 +867,7 @@ export class Game {
       .map((t) => ({ t, d: Math.hypot(t.x - b.x, t.y - b.y) }))
       .filter((o) => o.d <= WAVE.lightningRange)
       .sort((p, q) => p.d - q.d || p.t.id - q.t.id)
-      .slice(0, WAVE.lightningJumps);
+      .slice(0, WAVE.lightningJumps + this.extra("lightning"));
     near.forEach(({ t }, i) => {
       t.life = "pending";
       const delay = WAVE.lightningDelay * (i + 1);
@@ -992,6 +1013,33 @@ export class Game {
     this.wallet = Math.max(this.wallet, PERK.pocket[this.perk("pocket")]);
   }
 
+  /** How far along an achievement is. */
+  progress(a: Achievement): number {
+    const s = this.stats;
+    switch (a.stat) {
+      case "pops": return s.lifetimePops;
+      case "chain": return s.bestChain;
+      case "bubble": return s.bestBubble;
+      case "points": return s.lifetimePoints;
+      case "tier": return this.tier;
+      case "jackpots": return s.jackpots;
+      case "rebirths": return s.rebirths;
+      case "unlocks": return this.collected();
+      case "spikes": return this.spikes;
+      case "colours": return this.colours();
+    }
+  }
+
+  /** Pay out every achievement that has just been done. */
+  private checkFeats(): void {
+    for (const a of ACHIEVEMENTS) {
+      if (this.achieved.has(a.id) || this.progress(a) < a.goal) continue;
+      this.achieved.add(a.id);
+      this.stars += a.stars;
+      this.fx.push({ kind: "achieved", name: a.name, stars: a.stars });
+    }
+  }
+
   perk(id: string): number {
     return this.perks[id] ?? 0;
   }
@@ -1122,7 +1170,7 @@ export class Game {
     return {
       v: 2, wallet: this.wallet, loose: this.loose(), tier: this.tier, spikes: this.spikes, unlocks: { ...this.unlocks },
       gadgets: this.gadgets.map(({ unlock, fx, fy, fx2, fy2, angle, colour, stowed }) => ({ unlock, fx, fy, fx2, fy2, angle, colour, stowed })),
-      pressure: this.pressure, heat: this.heat, frenzyArmed: this.frenzyArmed, stats: { ...this.stats }, stars: this.stars, perks: { ...this.perks }, ...extra,
+      pressure: this.pressure, heat: this.heat, frenzyArmed: this.frenzyArmed, stats: { ...this.stats }, stars: this.stars, perks: { ...this.perks }, achieved: [...this.achieved], ...extra,
     };
   }
 
@@ -1149,6 +1197,7 @@ export class Game {
     this.stats = { ...d.stats };
     this.stars = d.stars ?? 0;
     this.perks = { ...(d.perks ?? {}) };
+    this.achieved = new Set(d.achieved ?? []);
     this.gadgets = [];
     this.nextGadgetId = 0;
     for (const u of UNLOCKS) {

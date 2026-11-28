@@ -120,7 +120,8 @@ export type Fx =
   | { kind: "cascadeEnd"; result: CascadeResult }
   | { kind: "jackpot"; x: number; y: number; points: number; born: boolean }
   | { kind: "bonus"; x: number; y: number; points: number; chain: number }
-  | { kind: "helped"; name: string };
+  | { kind: "helped"; name: string }
+  | { kind: "achieved"; name: string; stars: number };
 
 export interface Stats {
   lifetimePops: number;
@@ -132,6 +133,8 @@ export interface Stats {
   runPoints: number;
   /** Times started over. */
   rebirths: number;
+  /** Giants popped. */
+  jackpots: number;
 }
 
 export interface SaveData {
@@ -151,6 +154,8 @@ export interface SaveData {
   stars: number;
   /** Star perks bought, by id and level. */
   perks: Record<string, number>;
+  /** Achievements done, by id. */
+  achieved: string[];
   settings: Settings;
   tutorialDone: boolean;
 }
