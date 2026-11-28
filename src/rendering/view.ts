@@ -63,13 +63,23 @@ export class View {
     this.grain = this.ctx.createPattern(g, "repeat");
   }
 
-  /** Fit the canvas to its box.  Returns the box's aspect. */
+  /** True while the page is turned on its side to give an upright phone a landscape game. */
+  rotated = false;
+  private boxW = 0;
+  private boxH = 0;
+
+  /** Fit the canvas to its box.  Returns the box's aspect, or 0 when nothing changed. */
   resize(): number {
-    const rect = this.canvas.getBoundingClientRect();
+    // the box as laid out, which a rotation of the page does not change
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if (w === this.boxW && h === this.boxH) return 0;
+    this.boxW = w;
+    this.boxH = h;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.max(1, Math.round(rect.width * dpr));
-    this.canvas.height = Math.max(1, Math.round(rect.height * dpr));
-    return rect.width / Math.max(1, rect.height);
+    this.canvas.width = Math.max(1, Math.round(w * dpr));
+    this.canvas.height = Math.max(1, Math.round(h * dpr));
+    return w / Math.max(1, h);
   }
 
   setLayout(layout: Layout): void {
@@ -80,9 +90,12 @@ export class View {
   /** From a pointer position in CSS pixels to world units. */
   toWorld(clientX: number, clientY: number): { x: number; y: number } {
     const rect = this.canvas.getBoundingClientRect();
-    const k = this.canvas.width / rect.width / this.scale;
+    // on a page turned a quarter clockwise, the canvas's x runs down the screen and its y runs right to left
+    const px = this.rotated ? clientY - rect.top : clientX - rect.left;
+    const py = this.rotated ? rect.right - clientX : clientY - rect.top;
+    const k = this.canvas.width / Math.max(1, this.boxW) / this.scale;
     const offX = (this.canvas.width / this.scale - this.layout.w) / 2;
-    return { x: (clientX - rect.left) * k - offX, y: (clientY - rect.top) * k };
+    return { x: px * k - offX, y: py * k };
   }
 
   consume(fx: Fx[]): void {

@@ -30,6 +30,7 @@ Add `?debug` to the address for a frame-rate readout.
 - **Pressure.** Low pressure blows fewer, larger bubbles; high pressure more, smaller ones.
 - **Shop.** Five machines, four sets of spikes and 44 other things: 10 bubble types, 11 gadgets, 12 hoops and 11 boosts. 53 unlockables in all; the count is in the top bar.
 - **Tutorial.** A new player starts in a practice round of nine steps, in a sandbox that is never saved. Any step can be skipped, and Settings has **Play tutorial** to run it again.
+- **Landscape.** The game is always played in landscape. On a screen held upright the whole page is turned on its side, so turn the phone; short screens get tighter top and bottom bars.
 - **Keys.** Arrow keys choose a bubble, Enter or Space pops it, B blows, C collects coins, S opens the shop, M mutes.
 
 ### Rules that never bend

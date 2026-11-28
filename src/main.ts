@@ -22,9 +22,25 @@ let paused = false;
 let dirty = false;
 let savedAt = 0;
 
-function relayout(): void {
+const app = document.getElementById("app")!;
+
+/** The game is always landscape: an upright screen gets the whole page turned on its side. */
+function orient(): void {
+  const w = document.documentElement.clientWidth;
+  const h = document.documentElement.clientHeight;
+  const upright = h > w * 1.05;
+  view.rotated = upright;
+  document.body.classList.toggle("rotated", upright);
+  document.body.classList.toggle("compact", Math.min(w, h) < 540);
+  app.style.width = upright ? `${h}px` : "";
+  app.style.height = upright ? `${w}px` : "";
+}
+
+function relayout(force = false): void {
+  orient();
   const aspect = view.resize();
-  const layout = computeLayout(aspect, game.tier);
+  if (!aspect && !force) return; // same size as before: nothing to move
+  const layout = computeLayout(aspect || (view.layout ? view.layout.w / view.layout.h : 16 / 9), game.tier);
   view.setLayout(layout);
   game.setLayout(layout.arena, layout.nozzles);
 }
@@ -46,7 +62,7 @@ function show(g: Game): void {
   game = g;
   ui.game = g;
   view.hover = undefined;
-  relayout();
+  relayout(true);
 }
 
 function tutorView() {
@@ -81,7 +97,7 @@ const ui = new Ui(game, settings, {
     void audio.unlock();
     audio.chime(kind === "tier" ? 7 : 2);
     if (kind === "tier") {
-      relayout();
+      relayout(true);
       view.machine.upgrade = 1;
       view.machine.surge = 1;
       view.cheer = 1;
@@ -117,7 +133,7 @@ function start(): void {
     real.load(data);
     Object.assign(settings, data.settings);
     tutorialDone = data.tutorialDone;
-    relayout(); // the machine decides the nozzles
+    relayout(true); // the machine decides the nozzles
   }
   applySettings();
   // a new player learns in the sandbox first; it can be ended at once
@@ -278,7 +294,7 @@ if (debug) {
   debug.hidden = false;
   // a test hook: lets a profile run fill the machine and read the frame times
   (window as unknown as Record<string, unknown>).popfinity = {
-    get game() { return game; }, get tutorial() { return tutorial; }, view, relayout, startTutorial, endTutorial,
+    get game() { return game; }, get tutorial() { return tutorial; }, view, relayout: () => relayout(true), startTutorial, endTutorial,
   };
 }
 let lastFrame = performance.now();
@@ -347,8 +363,8 @@ document.addEventListener("visibilitychange", () => {
     audio.resume();
   }
 });
-window.addEventListener("resize", relayout);
-new ResizeObserver(relayout).observe(canvas);
+window.addEventListener("resize", () => relayout());
+new ResizeObserver(() => relayout()).observe(canvas);
 
 start();
 requestAnimationFrame(frame);
