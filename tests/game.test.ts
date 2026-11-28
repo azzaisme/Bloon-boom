@@ -56,7 +56,8 @@ describe("the flow", () => {
     expect(p[0].cause).toBe("wall");
     expect(p[0].x).toBeGreaterThan(1300 - 30);
     expect(g.bubbles.length).toBe(0);
-    expect(g.wallet).toBeGreaterThan(0);
+    expect(g.wallet).toBe(0); // the coin has to be picked up
+    expect(g.loose()).toBe(p[0].points);
   });
 
   it("the longer a bubble lives, the more it pays", () => {
@@ -97,6 +98,51 @@ describe("the flow", () => {
     expect(ok).toBe(FLOW.pins);
     run(g, FLOW.pinSeconds + 0.2);
     expect(g.pins).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("coins", () => {
+  it("a pop drops a coin that falls to the floor and pays when picked up", () => {
+    const g = empty();
+    put(g, 300, 200, 0);
+    g.click(300, 200);
+    run(g, 3);
+    expect(g.coins.length).toBe(1);
+    const c = g.coins[0];
+    expect(c.rest).toBe(true);
+    expect(c.y).toBeGreaterThan(600);
+    expect(g.collectAt(c.x + 400, c.y)).toBe(0);
+    expect(g.wallet).toBe(0);
+    expect(g.collectAt(c.x + 20, c.y - 10)).toBe(1);
+    expect(g.wallet).toBe(1);
+    expect(g.coins.length).toBe(0);
+  });
+
+  it("a crowded floor merges coins without losing a point", () => {
+    const g = empty();
+    let paid = 0;
+    for (let round = 0; round < 6; round++) {
+      for (let i = 0; i < 40; i++) put(g, 1240, 40 + i * 14, i % 5, "normal", 6);
+      paid += pops(run(g, 4)).reduce((s, f) => s + f.points, 0);
+    }
+    run(g, 3);
+    expect(g.coins.length).toBeLessThanOrEqual(91);
+    expect(g.loose()).toBe(paid);
+    expect(g.collectAll()).toBe(paid);
+    expect(g.wallet).toBe(paid);
+  });
+
+  it("coins left on the floor survive a save", () => {
+    const g = empty();
+    put(g, 300, 200, 0, "gold");
+    g.click(300, 200);
+    run(g, 3);
+    const data = parseSave(JSON.stringify(g.save({ settings: DEFAULT_SETTINGS, tutorialDone: true })))!;
+    const g2 = empty();
+    g2.load(data);
+    expect(g2.wallet).toBe(0);
+    expect(g2.loose()).toBe(g.loose());
+    expect(g2.collectAll()).toBe(g.loose());
   });
 });
 
@@ -181,7 +227,7 @@ describe("chains", () => {
     expect(p.length).toBe(5);
     expect(p.filter((f) => Math.abs(f.x - mid.x) < 3 && Math.abs(f.y - mid.y) < 3).length).toBe(1);
     expect(g.stats.lifetimePops).toBe(5);
-    expect(g.wallet).toBe(p.reduce((s, f) => s + f.points, 0));
+    expect(g.loose()).toBe(p.reduce((s, f) => s + f.points, 0));
   });
 
   it("ends with a full top machine and every unlock at full level", () => {
@@ -220,7 +266,7 @@ describe("chains", () => {
     put(g, 300, 300, 0);
     g.click(300, 300);
     run(g, 0.5);
-    expect(g.wallet).toBe(2);
+    expect(g.loose()).toBe(2);
     expect(g.frenzyArmed).toBe(false);
     expect(g.heat).toBe(0);
   });

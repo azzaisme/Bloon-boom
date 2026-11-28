@@ -101,7 +101,7 @@ export class View {
           }
           if (f.cause === "manual") this.shake = Math.max(this.shake, 3);
           if (this.scores.length < 60 && (f.points >= 3 || f.cause === "manual")) {
-            this.scores.push({ x: Math.min(f.x, this.layout.arena.x + this.layout.arena.w - 40), y: f.y, text: `+${fmt(f.points)}`, age: 0, big: f.ripe >= 4 });
+            this.scores.push({ x: Math.min(f.x, this.layout.arena.x + this.layout.arena.w - 40), y: f.y, text: `${fmt(f.points)}`, age: 0, big: false });
           }
           break;
         case "bolt":
@@ -115,6 +115,9 @@ export class View {
               this.sparks.push({ x: f.x + (Math.random() - 0.5) * 30, y: f.y + (Math.random() - 0.5) * 60, age: -i * 0.03, colour });
             }
           }
+          break;
+        case "coin":
+          if (this.scores.length < 80) this.scores.push({ x: f.x, y: f.y - 10, text: `+${fmt(f.value)}`, age: 0, big: true });
           break;
         case "spawn":
           this.machine.kick[f.nozzle] = 1;
@@ -202,6 +205,7 @@ export class View {
     for (const g of game.gadgets) this.drawGadget(game, g, "under");
     this.drawBubbles(game);
     for (const g of game.gadgets) this.drawGadget(game, g, "over");
+    this.drawCoins(game);
     this.drawLlama(game);
     this.drawFx();
     this.drawScores();
@@ -248,6 +252,43 @@ export class View {
     }
   }
 
+  /** Coins on their way down and lying on the floor: bigger and brighter the more they hold. */
+  private drawCoins(game: Game): void {
+    const ctx = this.ctx;
+    const a = this.layout.arena;
+    // the floor they land on
+    ctx.fillStyle = "#0d0d1f55";
+    ctx.beginPath();
+    ctx.roundRect(a.x, a.y + a.h - 6, a.w, 10, 5);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = INK;
+    for (const c of game.coins) {
+      const r = Math.min(24, 9 + 2.6 * Math.log10(c.value + 1));
+      const metal = c.value >= 1000 ? "#ffd447" : c.value >= 20 ? "#e6e2d3" : "#d99a5b";
+      const squash = c.rest || this.reducedMotion ? 1 : Math.abs(Math.cos(this.time * 9 + c.phase));
+      const y = c.y - r + 4 + (c.rest && !this.reducedMotion ? Math.sin(this.time * 3 + c.phase) * 1.5 : 0);
+      ctx.beginPath();
+      ctx.ellipse(c.x, y, Math.max(2.5, r * squash), r, 0, 0, Math.PI * 2);
+      ctx.fillStyle = metal;
+      ctx.fill();
+      ctx.stroke();
+      if (squash > 0.5) {
+        ctx.beginPath();
+        ctx.ellipse(c.x, y, r * squash * 0.58, r * 0.58, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = shade(metal, 0.62);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = "#fffdf2cc";
+        ctx.beginPath();
+        ctx.ellipse(c.x - r * 0.3 * squash, y - r * 0.32, r * 0.16, r * 0.1, -0.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 3;
+      }
+    }
+  }
+
   private drawScores(): void {
     const ctx = this.ctx;
     ctx.textAlign = "center";
@@ -261,7 +302,7 @@ export class View {
       ctx.lineWidth = size * 0.22;
       ctx.strokeStyle = INK;
       ctx.strokeText(s.text, s.x, s.y - t * 46);
-      ctx.fillStyle = s.big ? "#fff27a" : "#fffdf2";
+      ctx.fillStyle = s.big ? "#fff27a" : "#fffdf2aa";
       ctx.fillText(s.text, s.x, s.y - t * 46);
     }
     ctx.globalAlpha = 1;
@@ -743,7 +784,7 @@ export class View {
     const chain = game.combo.chain;
     const size = Math.min(150, 54 + chain * 0.9) * (1 + this.comboPulse * 0.35);
     ctx.save();
-    ctx.translate(a.x + a.w / 2, a.y + 24 + size * 0.5);
+    ctx.translate(a.x + a.w / 2, a.y + 78 + size * 0.5);
     ctx.rotate(-0.05);
     ctx.font = `${size}px Bangers, "Arial Black", sans-serif`;
     ctx.textAlign = "center";

@@ -54,6 +54,18 @@ export interface Gadget {
   stowed: boolean;
 }
 
+/** What a pop leaves behind: it falls to the floor and waits to be picked up. */
+export interface Coin {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  value: number;
+  /** Lying on the floor. */
+  rest: boolean;
+  phase: number;
+}
+
 export interface Nozzle {
   x: number;
   y: number;
@@ -95,6 +107,7 @@ export type Fx =
   | { kind: "wave"; x: number; y: number; reach: number; colour: number; echo: boolean }
   | { kind: "bolt"; x1: number; y1: number; x2: number; y2: number; delay: number }
   | { kind: "gadget"; gadget: number; x: number; y: number; what: GadgetKind }
+  | { kind: "coin"; x: number; y: number; value: number }
   | { kind: "spawn"; nozzle: number; x: number; y: number; r: number }
   | { kind: "milestone"; chain: number }
   | { kind: "frenzyReady" }
@@ -111,6 +124,8 @@ export interface Stats {
 export interface SaveData {
   v: 2;
   wallet: number;
+  /** Coins left lying on the floor. */
+  loose: number;
   tier: number;
   unlocks: Record<string, number>;
   gadgets: Array<Pick<Gadget, "unlock" | "fx" | "fy" | "fx2" | "fy2" | "angle" | "colour" | "stowed">>;

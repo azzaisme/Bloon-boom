@@ -61,6 +61,7 @@ html, body {
 .label { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .value { font-family: "Bangers", "Arial Black", sans-serif; font-size: 24px; letter-spacing: 0.04em; line-height: 1.05; }
 #wallet { color: var(--yellow); }
+#floor { color: var(--yellow); text-transform: none; letter-spacing: 0; margin-left: 4px; }
 
 #heat {
   position: relative;

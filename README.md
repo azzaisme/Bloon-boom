@@ -20,6 +20,7 @@ Add `?debug` to the address for a frame-rate readout.
 
 - **Blow.** Press **Blow bubbles** for a new batch, up to the machine's capacity. Nothing refills by itself.
 - **The breeze and the wall.** Every bubble drifts right and pops at the spike wall. Its points grow with its age (ripe bubbles glow), and the breeze pushes an old bubble harder, so every path ends.
+- **Coins.** A popped bubble drops a coin worth its points; it falls to the floor of the arena. Sweep the pointer or a finger along the floor to collect (or press C). Only collected coins can be spent; coins left lying are kept in the save. A crowded floor merges coins, never loses them.
 - **Pins.** Click or tap a bubble to pop it yourself; that costs a pin, and pins grow back. On touch, hold to see how far the wave reaches and lift to pop; slide off to cancel.
 - **Chains.** A pop sends a wave that pops neighbours of the same colour. Pops close together in time build one chain and a multiplier.
 - **Gadgets.** Fan, bumper, plank, cactus, whirlpool, sun lamp, cold patch, portal. Drag them anywhere; tap a fan or plank to turn it. The machine sets how many can be out at once; the rest are put away in the shop.
@@ -27,8 +28,8 @@ Add `?debug` to the address for a frame-rate readout.
 - **Power bubbles** have the shape of their power: gem (x15), star (x4), bomb (bigger wave), bolt (jumps to three), heart (ripens what is in reach), twin (pops into two), alarm clock (ripens three times as fast), horseshoe magnet (drags its colour along), ghost (passes the wall once), and the striped rainbow (pops every colour).
 - **Pressure.** Low pressure blows fewer, larger bubbles; high pressure more, smaller ones.
 - **Shop.** Five machines to buy and 45 other things: 10 bubble types, 11 gadgets, 12 hoops and 12 boosts. 50 unlockables in all; the count is in the top bar.
-- **Tutorial.** A new player starts in a practice round of eight steps, in a sandbox that is never saved. Any step can be skipped, and Settings has **Play tutorial** to run it again.
-- **Keys.** Arrow keys choose a bubble, Enter or Space pops it, B blows, S opens the shop, M mutes.
+- **Tutorial.** A new player starts in a practice round of nine steps, in a sandbox that is never saved. Any step can be skipped, and Settings has **Play tutorial** to run it again.
+- **Keys.** Arrow keys choose a bubble, Enter or Space pops it, B blows, C collects coins, S opens the shop, M mutes.
 
 ### Rules that never bend
 
@@ -67,7 +68,7 @@ Not done: giantism, prism, contagion, compression, compound rewards, last stand,
 - **Every loop ends.** The breeze grows 4% stronger per second a bubble has lived; a bubble gets nine seconds of whirlpool and two portal trips in its life; at 70 seconds it pops where it is.
 - **Pins** (three, one back every 2.5 seconds) keep the player's own pops a choice: the wall does the bulk of the popping.
 - **Prices** rise with the machine a thing arrives with (x1.5, x4, x14, x35, x90, x200 on the base price), and levels cost x2.1 each. Machines cost 60, 2,500, 60,000, 500,000 and 6,000,000.
-- **Pacing.** A bot that blows whenever it can, pins the best cluster, buys the cheapest thing and never moves a gadget reaches the machines at about 0.5, 3, 9, 24 and 61 minutes. A player who builds paths earns more per bubble; a player who idles earns nothing. First pass: not tuned with people.
+- **Pacing.** A bot that blows whenever it can, sweeps up coins twice a second, pins the best cluster, buys the cheapest thing and never moves a gadget reaches the machines at about 1, 4, 11, 27 and 63 minutes. A player who builds paths earns more per bubble; a player who idles earns nothing. First pass: not tuned with people.
 - **Colour runs.** Each nozzle blows runs of two to four bubbles of one colour that fly together, so a batch has groups to aim at.
 - **Hoops** have charges per batch so one hoop cannot convert a whole late batch.
 - **Old saves** (version 1) keep their points, machine and statistics; their upgrades and hoops belonged to the old rules and are dropped.

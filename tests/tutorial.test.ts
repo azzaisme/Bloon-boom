@@ -18,28 +18,32 @@ describe("tutorial", () => {
     expect(t.index).toBe(1);
     run(40, 2); // one reaches the wall
     expect(t.index).toBe(2);
+    run(3, 3);
+    expect(g.collectAll()).toBeGreaterThan(0);
+    run(0.1, 3);
+    expect(t.index).toBe(3);
     run(40, 99);
     g.blow();
     run(3, 99);
     const b = g.bubbles.find((o) => o.life === "live")!;
     expect(g.click(b.x, b.y)).toBe(true);
-    run(1, 3);
-    expect(t.index).toBe(3);
+    run(1, 4);
+    expect(t.index).toBe(4);
     expect(g.buy("fan")).toBe(true);
-    run(0.1, 4);
-    t.moved();
     run(0.1, 5);
-    expect(t.index).toBe(5);
-    expect(g.buy("hoop-paint")).toBe(true);
+    t.moved();
     run(0.1, 6);
+    expect(t.index).toBe(6);
+    expect(g.buy("hoop-paint")).toBe(true);
+    run(0.1, 7);
     const hoop = g.gadgets.find((o) => o.kind === "hoop")!;
     g.moveGadget(hoop.id, 700, 320);
     const p = g.gadgetPos(hoop);
-    for (let k = 0; k < 4 && t.index < 7; k++) {
+    for (let k = 0; k < 4 && t.index < 8; k++) {
       const c = g.make(20, k % 4, "normal");
       Object.assign(c, { x: p.x - 80, y: p.y, prevX: p.x - 80 });
       g.bubbles.push(c);
-      run(4, 7);
+      run(4, 8);
     }
     expect(t.index).toBe(TUTOR_STEPS.length - 1);
     expect(t.last).toBe(true);

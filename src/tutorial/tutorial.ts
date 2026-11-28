@@ -28,6 +28,10 @@ export const TUTOR_STEPS: TutorStep[] = [
     done: (_g, s) => s.wall,
   },
   {
+    text: "A popped bubble drops a coin. Coins are what you spend: sweep along the floor to pick them up (or press C).",
+    done: (g) => g.wallet > 0,
+  },
+  {
     text: "The longer a bubble lives, the more it pays: it glows as it ripens. Blow again, then pop one yourself. Its wave pops neighbours of the same colour. Each pop of yours costs a pin, and pins grow back.",
     nudge: "blow",
     setup: (g) => { g.pins = g.maxPins(); },
@@ -55,7 +59,7 @@ export const TUTOR_STEPS: TutorStep[] = [
     done: (_g, s) => s.hoop,
   },
   {
-    text: "That is all of it. Power bubbles are shaped like what they do, and there are 50 things to unlock. Fans, planks, whirlpools and portals make the paths; long lives make the points.",
+    text: "That is all of it. Power bubbles are shaped like what they do, the older the bubble the bigger its coin, and there are 50 things to unlock. Fans, planks, whirlpools and portals make the paths; long lives make the points.",
     done: () => false,
   },
 ];

@@ -142,9 +142,11 @@ export class Ui {
     const pinPart = Math.round((g.pins - pins) * 10);
     const t = this.tutor;
     const empty = performance.now() < this.noPin;
+    const lying = g.coins.reduce((n, c) => n + (c.rest ? 1 : 0), 0);
+    const loose = lying ? g.loose() : 0;
     const key = [g.wallet, g.stats.lifetimePops, g.stats.bestChain, Math.round(g.heat), g.frenzyArmed, g.producing, g.tier,
       cap, live, plan.count, Math.round(plan.radius), Math.round(g.pressure * 100), pins, pinPart, g.maxPins(), g.collected(),
-      t?.step, this.shopOpen(), empty].join("|");
+      t?.step, this.shopOpen(), empty, loose].join("|");
     if (key !== this.last) {
       this.last = key;
       $("wallet").textContent = fmt(g.wallet);
@@ -184,8 +186,10 @@ export class Ui {
         $("tutor-end").hidden = t.last;
       }
       const hint = $("hint");
-      hint.textContent = t ? "" : empty ? "No pins left: they grow back" : live === 0 && !g.producing ? "Blow some bubbles" : "";
-      hint.classList.toggle("nudge", !t && live === 0 && !empty);
+      const sweepNow = lying >= 6 || (lying > 0 && live === 0);
+      hint.textContent = t ? "" : empty ? "No pins left: they grow back" : sweepNow ? `Sweep the floor: ${fmt(loose)} in coins` : live === 0 && !g.producing ? "Blow some bubbles" : "";
+      hint.classList.toggle("nudge", !t && !empty && (sweepNow || live === 0));
+      $("floor").textContent = loose ? `+ ${fmt(loose)} on the floor` : "";
     }
     if (this.shopOpen()) this.renderShop();
   }

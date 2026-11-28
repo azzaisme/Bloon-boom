@@ -10,7 +10,7 @@
   <body>
     <div id="app">
       <header id="hud">
-        <div class="stat" title="Points to spend"><span class="label">Points</span><span id="wallet" class="value">0</span></div>
+        <div class="stat" title="Points to spend"><span class="label">Points <span id="floor"></span></span><span id="wallet" class="value">0</span></div>
         <div class="stat" title="Bubbles popped in all"><span class="label">Popped</span><span id="pops" class="value">0</span></div>
         <div class="stat" title="Longest chain"><span class="label">Best chain</span><span id="best" class="value">0</span></div>
         <div class="stat" id="pin-stat" title="Pins: each pop of your own costs one. They grow back."><span class="label">Pins</span><span id="pins" role="img"></span></div>
@@ -22,7 +22,7 @@
       </header>
 
       <main id="stage">
-        <canvas id="game" tabindex="0" aria-label="Bubble arena. Arrow keys choose a bubble, Enter pops it with a pin, B blows a batch, S opens the shop."></canvas>
+        <canvas id="game" tabindex="0" aria-label="Bubble arena. Arrow keys choose a bubble, Enter pops it with a pin, B blows a batch, C collects the coins on the floor, S opens the shop."></canvas>
         <div id="hint" role="status" aria-live="polite"></div>
         <div id="result" aria-live="polite"></div>
         <section id="tutor" hidden aria-live="polite" aria-label="Tutorial">
@@ -74,6 +74,7 @@
           <summary>What the bubbles do</summary>
           <ul id="legend">
             <li><b>The breeze.</b> Bubbles drift right to the spike wall, which always pops them. The longer one lives, the more it pays: ripe bubbles glow.</li>
+            <li><b>Coins.</b> Every pop drops a coin. Sweep the pointer or a finger along the floor to pick them up, or press C. Only collected coins can be spent.</li>
             <li><b>Colours.</b> A pop sends a wave that pops only bubbles of its own colour.</li>
             <li><b>Rainbow (striped).</b> Its wave pops every colour. Ordinary waves never pop it.</li>
             <li><b>Gem.</b> Pays ×15. <b>Star.</b> Pays ×4.</li>

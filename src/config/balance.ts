@@ -253,6 +253,16 @@ export const PRODUCTION = {
   runMax: 4,
 };
 
+/** Coins: what pops drop, to be swept up along the floor. */
+export const COIN = {
+  gravity: 1100,
+  bounce: 0.35,
+  /** How close the pointer must come to pick one up. */
+  reach: 58,
+  /** Past this many on the floor, a landing coin joins its neighbour. */
+  max: 90,
+};
+
 export const PHYSICS = {
   step: 1 / 60,
   drag: 1.6,

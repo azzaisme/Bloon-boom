@@ -146,6 +146,11 @@ function pop(b: Bubble): void {
   vibrate(8);
 }
 
+/** Coins near the pointer are picked up: sweep along the floor. */
+function sweep(x: number, y: number): void {
+  if (game.collectAt(x, y) > 0) void audio.unlock();
+}
+
 // ---------------------------------------------------------------- pointer
 
 let drag: { gadget: Gadget; exit: boolean; startX: number; startY: number; moved: boolean; offX: number; offY: number } | null = null;
@@ -154,6 +159,7 @@ let touchTarget: Bubble | undefined;
 canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId);
   const p = view.toWorld(e.clientX, e.clientY);
+  sweep(p.x, p.y);
   const bubble = game.bubbleAt(p.x, p.y);
   const hit = game.gadgetAt(p.x, p.y);
   if (hit) {
@@ -172,6 +178,7 @@ canvas.addEventListener("pointerdown", (e) => {
 
 canvas.addEventListener("pointermove", (e) => {
   const p = view.toWorld(e.clientX, e.clientY);
+  if (!drag || !drag.moved) sweep(p.x, p.y);
   if (drag) {
     if (Math.hypot(p.x - drag.startX, p.y - drag.startY) > 8) drag.moved = true;
     if (drag.moved) {
@@ -255,6 +262,7 @@ window.addEventListener("keydown", (e) => {
     if (view.hover) pop(view.hover);
     e.preventDefault();
   } else if (e.key === "b" || e.key === "B") blow();
+  else if (e.key === "c" || e.key === "C") game.collectAll();
   else if (e.key === "s" || e.key === "S") ui.toggleShop();
   else if (e.key === "m" || e.key === "M") {
     settings.muted = !settings.muted;
@@ -277,6 +285,7 @@ let lastFrame = performance.now();
 let frames = 0;
 let worst = 0;
 let fpsAt = lastFrame;
+let coinAt = 0;
 
 function frame(now: number): void {
   const dt = Math.min(0.1, (now - lastFrame) / 1000);
@@ -295,6 +304,12 @@ function frame(now: number): void {
           audio.pop(size, ((f.x - a.x) / a.w) * 2 - 1, f.cause === "manual" ? 1.2 : f.cause === "wall" ? 0.8 : 1);
         }
         dirty = true;
+      } else if (f.kind === "coin") {
+        dirty = true;
+        if (now - coinAt > 70) {
+          coinAt = now;
+          audio.chime(5 + Math.min(7, Math.log10(f.value + 1) * 2));
+        }
       } else if (f.kind === "milestone") {
         audio.chime(MILESTONES.indexOf(f.chain) * 2);
         vibrate([12, 30, 12]);

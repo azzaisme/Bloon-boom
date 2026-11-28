@@ -1,9 +1,9 @@
 import {
-  BUBBLE, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, REWARD, TANK_PER_LEVEL, TIERS,
+  BUBBLE, COIN, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, REWARD, TANK_PER_LEVEL, TIERS,
   UNLOCKS, WAVE, type HoopType, type Special, type Unlock,
 } from "../config/balance";
 import { Rng } from "./rng";
-import type { Arena, Bubble, CascadeEvent, CascadeResult, Cause, Fx, Gadget, Nozzle, SaveData, Stats } from "./types";
+import type { Arena, Bubble, Coin, CascadeEvent, CascadeResult, Cause, Fx, Gadget, Nozzle, SaveData, Stats } from "./types";
 
 export const MILESTONES = [5, 10, 20, 35, 50, 75, 100];
 
@@ -23,6 +23,8 @@ const HOOP_SPECIAL: Partial<Record<HoopType, Special>> = {
 export class Game {
   bubbles: Bubble[] = [];
   gadgets: Gadget[] = [];
+  /** Dropped by pops; worth nothing until picked up. */
+  coins: Coin[] = [];
   wallet = 0;
   tier = 0;
   /** Level of every unlock bought, by id. */
@@ -106,6 +108,10 @@ export class Game {
       b.x = clamp(b.x, arena.x + b.r, arena.x + arena.w - b.r - 1);
       b.y = clamp(b.y, arena.y + b.r, arena.y + arena.h - b.r);
       b.prevX = b.x;
+    }
+    for (const c of this.coins) {
+      c.x = clamp(c.x, arena.x + 14, arena.x + arena.w - 14);
+      if (c.rest) c.y = this.floor();
     }
   }
 
@@ -227,6 +233,7 @@ export class Game {
       if (this.toEmit === 0) this.producing = false;
     }
     this.physics(h);
+    this.fall(h);
     this.touchGadgets(h);
     this.edges();
     while (this.queue.length && this.queue[0].t <= this.time) this.run(this.queue.shift()!);
@@ -693,7 +700,7 @@ export class Game {
     points = Math.max(1, Math.round(points));
     c.points += points;
     c.multiplier = Math.max(c.multiplier, mult);
-    this.wallet += points;
+    this.drop(b.x, b.y, points);
     this.stats.lifetimePoints += points;
     this.stats.lifetimePops++;
     this.stats.bestBubble = Math.max(this.stats.bestBubble, points);
@@ -828,11 +835,90 @@ export class Game {
     return this.tier + UNLOCKS.filter((u) => this.level(u.id) > 0).length;
   }
 
+  // ------------------------------------------------------------ coins
+
+  private floor(): number {
+    return this.arena.y + this.arena.h - 13;
+  }
+
+  private drop(x: number, y: number, value: number): void {
+    if (value <= 0) return;
+    const a = this.arena;
+    this.coins.push({
+      x: clamp(x, a.x + 14, a.x + a.w - 14), y: Math.min(y, this.floor()), vx: this.rng.range(-320, 30), vy: this.rng.range(-320, -80),
+      value, rest: false, phase: this.rng.range(0, 6.28),
+    });
+  }
+
+  private fall(h: number): void {
+    const a = this.arena;
+    const floor = this.floor();
+    for (let i = this.coins.length - 1; i >= 0; i--) {
+      const c = this.coins[i];
+      if (c.rest) continue;
+      c.vy += COIN.gravity * h;
+      c.x = clamp(c.x + c.vx * h, a.x + 14, a.x + a.w - 14);
+      c.y += c.vy * h;
+      if (c.y < floor) continue;
+      c.y = floor;
+      if (c.vy > 160) {
+        c.vy *= -COIN.bounce;
+        c.vx *= 0.6;
+        continue;
+      }
+      c.rest = true;
+      c.vx = c.vy = 0;
+      if (this.coins.length > COIN.max) {
+        // a crowded floor: this coin joins the nearest one lying there
+        let near: Coin | undefined;
+        for (const o of this.coins) if (o !== c && o.rest && (!near || Math.abs(o.x - c.x) < Math.abs(near.x - c.x))) near = o;
+        if (near) {
+          near.value += c.value;
+          this.coins.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  /** Points lying about, not yet picked up. */
+  loose(): number {
+    let sum = 0;
+    for (const c of this.coins) sum += c.value;
+    return sum;
+  }
+
+  /** Pick up every coin within reach of a point.  Returns what they were worth. */
+  collectAt(x: number, y: number, reach: number = COIN.reach): number {
+    let got = 0;
+    for (let i = this.coins.length - 1; i >= 0; i--) {
+      const c = this.coins[i];
+      if (Math.hypot(c.x - x, c.y - y) > reach) continue;
+      got += c.value;
+      this.fx.push({ kind: "coin", x: c.x, y: c.y, value: c.value });
+      this.coins.splice(i, 1);
+    }
+    this.wallet += got;
+    return got;
+  }
+
+  /** Pick up everything on the floor (the keyboard's way). */
+  collectAll(): number {
+    let got = 0;
+    for (const c of this.coins) {
+      if (!c.rest) continue;
+      got += c.value;
+      this.fx.push({ kind: "coin", x: c.x, y: c.y, value: c.value });
+    }
+    this.coins = this.coins.filter((c) => !c.rest);
+    this.wallet += got;
+    return got;
+  }
+
   // ------------------------------------------------------------ saving
 
   save(extra: Pick<SaveData, "settings" | "tutorialDone">): SaveData {
     return {
-      v: 2, wallet: this.wallet, tier: this.tier, unlocks: { ...this.unlocks },
+      v: 2, wallet: this.wallet, loose: this.loose(), tier: this.tier, unlocks: { ...this.unlocks },
       gadgets: this.gadgets.map(({ unlock, fx, fy, fx2, fy2, angle, colour, stowed }) => ({ unlock, fx, fy, fx2, fy2, angle, colour, stowed })),
       pressure: this.pressure, heat: this.heat, frenzyArmed: this.frenzyArmed, stats: { ...this.stats }, ...extra,
     };
@@ -841,6 +927,13 @@ export class Game {
   /** Restore progress.  The arena starts empty: bubbles are blown afresh. */
   load(d: SaveData): void {
     this.wallet = d.wallet;
+    // what was left on the floor is there again, in a few coins
+    this.coins = [];
+    const piles = d.loose > 0 ? Math.min(6, d.loose) : 0;
+    for (let i = 0; i < piles; i++) {
+      const value = Math.floor(d.loose / piles) + (i === 0 ? d.loose % piles : 0);
+      this.coins.push({ x: this.arena.x + this.arena.w * (0.2 + (0.6 * (i + 0.5)) / piles), y: this.floor(), vx: 0, vy: 0, value, rest: true, phase: i });
+    }
     this.tier = clamp(d.tier, 0, TIERS.length - 1);
     this.unlocks = {};
     for (const u of UNLOCKS) {
