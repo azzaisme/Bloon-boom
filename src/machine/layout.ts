@@ -38,10 +38,10 @@ export function computeLayout(aspect: number, tier: number): Layout {
   const w = Math.round(WORLD_H * Math.max(0.45, Math.min(2.4, aspect)));
   const h = WORLD_H;
   const portrait = w < 820;
-  const floorY = h - 18;
+  const floorY = h - 10;
   // One ground for everything: coins land on it and the llama stands on it.  With only the wand it lies low;
   // a machine is built into the bank under it, so the first machine lifts it.
-  const ground = portrait ? h - 34 : h - (tier === 0 ? 64 : 184);
+  const ground = portrait ? h - 34 : h - (tier === 0 ? 64 : 204);
   const lh = portrait ? 250 : 390;
   const lw = (lh * LLAMA.w) / LLAMA.h;
   const llama: Rect = { x: 4, y: ground - (lh * LLAMA.footY) / LLAMA.h, w: lw, h: lh };

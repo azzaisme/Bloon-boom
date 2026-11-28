@@ -14,16 +14,18 @@ export interface MachineState {
   still: boolean;
 }
 
-const SHARE = [0, 0.3, 0.5, 0.7, 0.87, 1];
+/** The sections as drawn (art/sprites.py): their widths, and the height they share. */
+const WIDTH = [400, 260, 260, 220, 170];
+const HEIGHT = 150;
 
 /** The machine under the arena, put together from klad sprites.  Each tier bolts a new section onto the last. */
 export function drawMachine(ctx: CanvasRenderingContext2D, L: Layout, s: MachineState, atlas: Atlas): void {
   if (s.tier === 0) return;
   const m = L.machine;
   const floor = L.floorY;
-  const top = m.y + 46;
+  const top = m.y + 28;
   const bodyH = floor - top;
-  const feed = top - 16;
+  const feed = top - 14;
 
   // the intake: the llama blows through its wand into a brass horn, and a pipe runs to the manifold
   const hx = L.wand.x + 30;
@@ -43,13 +45,18 @@ export function drawMachine(ctx: CanvasRenderingContext2D, L: Layout, s: Machine
   const puff = s.still ? 0 : s.surge * 0.12;
   atlas.draw(ctx, "horn", hx + 30, hy, { sx: 1 + puff, sy: 1 + puff });
 
-  // sections, oldest on the left; a sprite's top quarter is room for chimneys
-  const xs = SHARE.map((f) => m.x + m.w * f);
+  // sections, oldest on the left, each at its drawn proportions (a touch wider at most) so nothing looks squashed;
+  // a sprite's top quarter is room for chimneys
+  const total = WIDTH.reduce((a, b) => a + b, 0);
+  const k = Math.min(((bodyH * 4) / 3) / HEIGHT, m.w / total);
+  const wide = Math.min(1.08, m.w / (total * k));
+  let x0 = m.x;
   for (let i = 1; i <= s.tier; i++) {
-    const x0 = xs[i - 1] + (i === 1 ? 0 : 6);
+    const w = WIDTH[i - 1] * k * wide;
     const fresh = i === s.tier && !s.still ? s.upgrade : 0;
     const drop = Math.sin(fresh * Math.PI) * 14; // a new section drops in with a bounce
-    atlas.stretch(ctx, `section-${i}`, x0, top - bodyH / 3 - drop, xs[i] - x0, (bodyH * 4) / 3);
+    atlas.stretch(ctx, `section-${i}`, x0, floor - HEIGHT * k - drop, w - 4, HEIGHT * k);
+    x0 += w;
   }
 
   // nozzles on the manifold, pointing where their bubbles go
