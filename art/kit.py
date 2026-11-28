@@ -344,21 +344,11 @@ def blower(t, pose):
             ink(spline([(ex - 17, -24), (ex, -42), (ex + 17, -24)], False), h, 8)
         blob(oval(116, 6, 11, 15, 16), "#7a2438", h, 8)
     else:
-        for ex in (10, 46):
-            blob(oval(ex, -30, 17, 22, 22), "#fffdf2", h, 7)
-            pie_eye(ex + 6, -23, 7, 11, h)
-            # heavy lids: a llama looks down its nose at you
-            lid = [(ex + 18 * math.cos(a), -30 + 23 * math.sin(a)) for a in [math.pi + 0.5 + (math.pi - 1.0) * k / 12
-                                                                              for k in range(13)]]
-            fill(lid, WOOL_D, h)
-            ink([lid[0], lid[-1]], h, 6, taper=False)
-        for k in range(3):
-            ink([(60 + k * 3, -36 + k * 5), (72 + k * 3, -42 + k * 6)], h, 3.5)
-        # split lip, smug mouth, buck teeth
-        blob([(78, 26), (98, 24), (98, 40), (78, 42)], "#fffdf2", h, 5)
-        ink([(88, 26), (88, 40)], h, 3, taper=False)
-        ink(spline([(108, 2), (104, 16), (98, 24), (60, 30), (30, 22)], False), h, 8)
-        fill(oval(24, 12, 16, 10, 12), "#ff8f8f60", h)
+        # the same face the bubbles wear: two tall pie eyes and a small lopsided smile
+        for ex in (12, 46):
+            pie_eye(ex, -24, 9.5, 15.5, h)
+        ink(spline([(70, 22), (86, 31), (104, 20)], False), h, 6)
+        fill(oval(26, 10, 16, 10, 12), "#ff8f8f60", h)
     for nx, ny in ((96, -12), (108, -8)):
         ink([(nx, ny), (nx + 4, ny + 7)], h, 5, taper=False)
     # a tuft of wool on top, and a bowler too small for it

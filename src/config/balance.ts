@@ -145,6 +145,9 @@ export const POWER = {
 export type HoopType = "paint" | "pump" | "star" | "gilding" | "fuse" | "spark" | "heart" | "twin" | "clock" | "magnet" | "ghost" | "rainbow";
 export type GadgetKind = "fan" | "dumbfan" | "bumper" | "wall" | "vortex" | "portal" | "lamp" | "freezer" | "cactus" | "hoop";
 
+/** Gadgets stand on a grid across the arena, one to a square: this many squares across and down. */
+export const GRID = { cols: 12, rows: 6 };
+
 export const GADGET = {
   hoopRadius: 60,
   pumpGrowth: 1.35,

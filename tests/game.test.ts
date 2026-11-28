@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COIN, FLOW, GADGET, JACKPOT, LATE, PERK, STARS, RAINBOW, SPIKES, TIERS, UNLOCKS, UNLOCK_TOTAL, WAVE, type Special } from "../src/config/balance";
+import { COIN, FLOW, GADGET, GRID, JACKPOT, LATE, PERK, STARS, RAINBOW, SPIKES, TIERS, UNLOCKS, UNLOCK_TOTAL, WAVE, type Special } from "../src/config/balance";
 import { Game } from "../src/game/game";
 import { ShuffleBag, Rng } from "../src/game/rng";
 import type { Bubble, Fx } from "../src/game/types";
@@ -521,7 +521,22 @@ describe("unlockables", () => {
     expect(d.gadgets.map((o) => o.fx)).toEqual([0.2, 0.7]);
     const g = empty();
     g.load(d);
-    expect(g.gadgets.filter((o) => o.kind === "fan").map((o) => o.fx)).toEqual([0.2, 0.7]);
+    // each on the square its old spot fell in
+    expect(g.gadgets.filter((o) => o.kind === "fan").map((o) => Math.floor(o.fx * GRID.cols))).toEqual([2, 8]);
+  });
+
+  it("gadgets stand on a grid, one to a square", () => {
+    const g = empty();
+    g.wallet = 1e9;
+    for (let i = 0; i < 6; i++) g.buy("fan");
+    const squares = new Set(g.gadgets.map((o) => `${Math.floor(o.fx * GRID.cols)},${Math.floor(o.fy * GRID.rows)}`));
+    expect(squares.size).toBe(6);
+    const [a, b] = g.gadgets;
+    const at = g.gadgetPos(b);
+    expect(g.moveGadget(a.id, at.x, at.y)).toBe(false); // taken
+    expect(g.moveGadget(a.id, g.arena.x + 1, g.arena.y + 1)).toBe(true);
+    expect(a.fx).toBeCloseTo(0.5 / GRID.cols);
+    expect(a.fy).toBeCloseTo(0.5 / GRID.rows);
   });
 
   it("gadgets past the machine's slots are stowed, and can be swapped in", () => {

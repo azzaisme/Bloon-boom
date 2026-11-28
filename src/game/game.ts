@@ -1,5 +1,5 @@
 import {
-  BUBBLE, COIN, COLOURS, FLOW, GADGET, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, JACKPOT, UPGRADE, PERK, PERKS, TYPE, ACHIEVEMENTS, LATE, type Achievement, CHAIN_BONUS, STARS, REWARD, SPIKES, TANK_PER_LEVEL, TIERS,
+  BUBBLE, COIN, COLOURS, FLOW, GADGET, GRID, MAGNET, PHYSICS, POWER, PRESSURE, PRICE, PRODUCTION, RAINBOW, JACKPOT, UPGRADE, PERK, PERKS, TYPE, ACHIEVEMENTS, LATE, type Achievement, CHAIN_BONUS, STARS, REWARD, SPIKES, TANK_PER_LEVEL, TIERS,
   UNLOCKS, WAVE, colourValue, type HoopType, type Special, type Unlock,
 } from "../config/balance";
 import { Rng } from "./rng";
@@ -635,8 +635,12 @@ export class Game {
     const g = this.gadgets.find((o) => o.id === id);
     if (!g || g.stowed) return false;
     const a = this.arena;
-    const fx = clamp((x - a.x) / a.w, 0.04, 0.95);
-    const fy = clamp((y - a.y) / a.h, 0.06, 0.94);
+    // onto the square under the pointer, if nothing else stands there
+    const c = clamp(Math.floor(((x - a.x) / a.w) * GRID.cols), 0, GRID.cols - 1);
+    const r = clamp(Math.floor(((y - a.y) / a.h) * GRID.rows), 0, GRID.rows - 1);
+    if (this.squareTaken(c, r, g, exit)) return false;
+    const fx = (c + 0.5) / GRID.cols;
+    const fy = (r + 0.5) / GRID.rows;
     if (exit) { g.fx2 = fx; g.fy2 = fy; } else { g.fx = fx; g.fy = fy; }
     return true;
   }
@@ -673,6 +677,46 @@ export class Game {
     return undefined;
   }
 
+  /** True if a gadget out in the arena (or a portal's far end) stands on this square, other than the one being moved. */
+  squareTaken(c: number, r: number, self?: Gadget, exit = false): boolean {
+    const on = (fx: number, fy: number) => Math.floor(fx * GRID.cols) === c && Math.floor(fy * GRID.rows) === r;
+    for (const g of this.gadgets) {
+      if (g.stowed) continue;
+      if (!(g === self && !exit) && on(g.fx, g.fy)) return true;
+      if (g.kind === "portal" && !(g === self && exit) && on(g.fx2, g.fy2)) return true;
+    }
+    return false;
+  }
+
+  /** The middle of the free square nearest a spot, as shares of the arena; the spot's own square if the grid is full. */
+  private freeSquare(fx: number, fy: number, self?: Gadget, exit = false): { fx: number; fy: number } {
+    let best = { fx: (clamp(Math.floor(fx * GRID.cols), 0, GRID.cols - 1) + 0.5) / GRID.cols, fy: (clamp(Math.floor(fy * GRID.rows), 0, GRID.rows - 1) + 0.5) / GRID.rows };
+    let bestD = Infinity;
+    for (let c = 0; c < GRID.cols; c++) {
+      for (let r = 0; r < GRID.rows; r++) {
+        if (this.squareTaken(c, r, self, exit)) continue;
+        const d = Math.hypot(((c + 0.5) / GRID.cols - fx) * 2, (r + 0.5) / GRID.rows - fy);
+        if (d < bestD) {
+          bestD = d;
+          best = { fx: (c + 0.5) / GRID.cols, fy: (r + 0.5) / GRID.rows };
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Stand a gadget on free squares of its own, as near as can be to where it is. */
+  private settle(g: Gadget): void {
+    const p = this.freeSquare(g.fx, g.fy, g);
+    g.fx = p.fx;
+    g.fy = p.fy;
+    if (g.kind === "portal") {
+      const q = this.freeSquare(g.fx2, g.fy2, g, true);
+      g.fx2 = q.fx;
+      g.fy2 = q.fy;
+    }
+  }
+
   /** Where a fan is blowing just now: a dumb fan's head swings by itself around where its foot points. */
   fanAim(g: Gadget): number {
     return g.kind === "dumbfan" ? g.angle + Math.sin(this.time * GADGET.dumbSpeed + g.id * 1.9) * GADGET.dumbSwing : g.angle;
@@ -684,6 +728,7 @@ export class Game {
     if (!g) return false;
     if (g.stowed && this.placed() >= this.slots()) return false;
     g.stowed = !g.stowed;
+    if (!g.stowed) this.settle(g);
     return true;
   }
 
@@ -698,6 +743,7 @@ export class Game {
     };
     g.charges = this.hoopCharges(g);
     this.gadgets.push(g);
+    if (!g.stowed) this.settle(g);
   }
 
   // ------------------------------------------------------------ pops
@@ -1219,6 +1265,7 @@ export class Game {
         if (s) {
           Object.assign(g, { fx: s.fx, fy: s.fy, fx2: s.fx2, fy2: s.fy2, angle: s.angle, colour: s.colour });
           g.stowed = s.stowed || this.placed() > this.slots();
+          if (!g.stowed) this.settle(g);
         }
       }
     }

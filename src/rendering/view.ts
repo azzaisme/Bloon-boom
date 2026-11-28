@@ -1,4 +1,4 @@
-import { BUBBLE, COLOUR_HEX, GADGET, RAINBOW, RAINBOW_HEX, type HoopType, type Special } from "../config/balance";
+import { GRID, BUBBLE, COLOUR_HEX, GADGET, RAINBOW, RAINBOW_HEX, type HoopType, type Special } from "../config/balance";
 import type { Game } from "../game/game";
 import type { Fx, Gadget } from "../game/types";
 import { WORLD_H, type Layout } from "../machine/layout";
@@ -243,6 +243,7 @@ export class View {
     drawMachine(ctx, L, this.machine, this.atlas);
 
     this.drawSpikes(game.spikes);
+    if (this.dragGadget !== -1) this.drawGrid(game);
     for (const g of game.gadgets) this.drawGadget(game, g, "under");
     this.drawBubbles(game);
     for (const g of game.gadgets) this.drawGadget(game, g, "over");
@@ -534,6 +535,42 @@ export class View {
     for (let i = 0; i < n; i++) {
       const jab = this.reducedMotion ? 0 : Math.sin(this.time * 3 + i * 1.7) * 2;
       this.atlas.draw(ctx, `spike-${level}-${i % 2}`, r.x + 14 + jab, r.y + (i + 0.5) * step, { sy: step / 44 });
+    }
+  }
+
+  /** While a gadget is carried: every square it could stand on, and the ones that are taken. */
+  private drawGrid(game: Game): void {
+    const ctx = this.ctx;
+    const a = this.layout.arena;
+    const cw = a.w / GRID.cols;
+    const chh = a.h / GRID.rows;
+    const held = game.gadgets.find((g) => g.id === this.dragGadget);
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    for (let c = 0; c < GRID.cols; c++) {
+      for (let r = 0; r < GRID.rows; r++) {
+        const x = a.x + (c + 0.5) * cw;
+        const y = a.y + (r + 0.5) * chh;
+        const mine = held && ((Math.floor(held.fx * GRID.cols) === c && Math.floor(held.fy * GRID.rows) === r)
+          || (held.kind === "portal" && Math.floor(held.fx2 * GRID.cols) === c && Math.floor(held.fy2 * GRID.rows) === r));
+        if (mine) {
+          ctx.fillStyle = "#ffffff38";
+          ctx.strokeStyle = "#ffffffcc";
+          ctx.beginPath();
+          ctx.roundRect(x - cw / 2 + 3, y - chh / 2 + 3, cw - 6, chh - 6, 10);
+          ctx.fill();
+          ctx.stroke();
+        } else if (!game.squareTaken(c, r)) {
+          // a small cross marks a free square
+          ctx.strokeStyle = "#17122b55";
+          ctx.beginPath();
+          ctx.moveTo(x - 5, y);
+          ctx.lineTo(x + 5, y);
+          ctx.moveTo(x, y - 5);
+          ctx.lineTo(x, y + 5);
+          ctx.stroke();
+        }
+      }
     }
   }
 

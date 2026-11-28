@@ -388,7 +388,7 @@ export class Ui {
     } else {
       const notes: Record<UnlockGroup, string> = {
         types: "Bubbles start clear. Each colour you unlock pays double the one before, but splits the batch: a wave only pops its own colour. Power bubbles have the shape of their power.",
-        gadgets: `Gadgets sit in the arena. Drag them anywhere; tap a fan or plank to turn it. Buy the same gadget again for another one. Out now: ${g.placed()} of ${g.slots()} (a bigger machine holds more).`,
+        gadgets: `Gadgets sit in the arena. Drag them from square to square, one to a square; tap a fan or plank to turn it. Buy the same gadget again for another one. Out now: ${g.placed()} of ${g.slots()} (a bigger machine holds more).`,
         hoops: `A bubble that flies through a hoop is changed, while the hoop has charges. Charges refill each time you blow. Out now: ${g.placed()} of ${g.slots()}.`,
         boosts: "Boosts are bought in levels.",
       };
