@@ -428,6 +428,21 @@ def pump(t):
         blob([(sx * 4, 0), (sx * 20, -11), (sx * 20, 11)], "#fffdf2", t, 5)
 
 
+# ------------------------------------------------------------------ sprites for the game
+
+import sys
+
+if len(sys.argv) > 1 and sys.argv[1] in ("llama-idle", "llama-blow"):
+    # One pose alone on a clear canvas, at twice the size it is shown.
+    # Feet at 190,590 in sprite units; the canvas is 520 x 620 units.
+    emit({"op": "add", "layer": {"id": "art", "kind": "paint", "name": "art", "cels": [{"id": "art0", "frame": 0}]}})
+    at = blower(T(190 * 2, 590 * 2, 2.0), sys.argv[1].split("-")[1])
+    if at:
+        print(json.dumps({"wand": [190 + at[0], 590 + at[1]]}), file=sys.stderr)
+    print("\n".join(OUT))
+    raise SystemExit
+
+
 # ------------------------------------------------------------------ the sheet
 
 def vnode(n):

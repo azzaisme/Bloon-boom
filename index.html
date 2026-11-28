@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#13142a" />
+    <title>Popfinity</title>
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header id="hud">
+        <div class="stat" title="Points to spend"><span class="label">Points</span><span id="wallet" class="value">0</span></div>
+        <div class="stat" title="Bubbles popped in all"><span class="label">Popped</span><span id="pops" class="value">0</span></div>
+        <div class="stat" title="Longest chain"><span class="label">Best chain</span><span id="best" class="value">0</span></div>
+        <div id="heat" title="Heat: fill it for a frenzy on your next pop">
+          <div id="heat-fill"></div><span id="heat-label">Heat</span>
+        </div>
+        <button id="open-settings" class="btn small" aria-label="Settings">⚙</button>
+      </header>
+
+      <main id="stage">
+        <canvas id="game" tabindex="0" aria-label="Bubble arena. Arrow keys choose a bubble, Enter pops it, B blows a batch."></canvas>
+        <div id="hint" role="status" aria-live="polite"></div>
+        <div id="result" aria-live="polite"></div>
+        <div id="debug" hidden></div>
+      </main>
+
+      <footer id="controls">
+        <div id="machine-info">
+          <span id="tier-name">Bubble Wand</span>
+          <span id="capacity">6 / 6</span>
+        </div>
+        <label id="pressure-box">
+          <span class="label">Pressure <b id="pressure-value">50%</b></span>
+          <input id="pressure" type="range" min="0" max="100" value="50" aria-label="Pressure" />
+          <span id="estimate" class="label">about 5 bubbles</span>
+        </label>
+        <button id="blow" class="btn big">Blow bubbles</button>
+        <button id="open-shop" class="btn">Shop</button>
+      </footer>
+
+      <aside id="shop" hidden aria-label="Shop">
+        <div id="shop-head">
+          <div class="tabs" role="tablist">
+            <button class="tab" data-tab="machine" role="tab">Machine</button>
+            <button class="tab" data-tab="effects" role="tab">Bubble effects</button>
+            <button class="tab" data-tab="hoops" role="tab">Hoops</button>
+          </div>
+          <button id="close-shop" class="btn small" aria-label="Close shop">✕</button>
+        </div>
+        <div id="shop-list"></div>
+      </aside>
+
+      <dialog id="settings">
+        <h2>Settings</h2>
+        <label class="row">Volume <input id="volume" type="range" min="0" max="100" /></label>
+        <label class="row">Mute <input id="muted" type="checkbox" /></label>
+        <label class="row">Reduced motion <input id="reduced" type="checkbox" /></label>
+        <label class="row">Vibration <input id="haptics" type="checkbox" /></label>
+        <details>
+          <summary>What the bubbles do</summary>
+          <ul id="legend">
+            <li><b>Colours.</b> A pop sends a wave that pops only bubbles of its own colour.</li>
+            <li><b>Rainbow (striped).</b> Its wave pops every colour. Ordinary waves never pop it.</li>
+            <li><b>Crown.</b> Gold: pays ×15.</li>
+            <li><b>Fuse.</b> Bomb: a much bigger wave, still its own colour only.</li>
+            <li><b>Bolt.</b> Lightning: jumps to three other bubbles of any colour.</li>
+            <li><b>Star eyes.</b> Bonus: pays ×4.</li>
+            <li><b>Hoops.</b> Drag them. Bubbles that pass through are changed, while the hoop has charges.</li>
+          </ul>
+        </details>
+        <div class="row end">
+          <button id="reset" class="btn small danger">Reset progress</button>
+          <button id="close-settings" class="btn small">Done</button>
+        </div>
+      </dialog>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

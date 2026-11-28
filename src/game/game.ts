@@ -48,6 +48,7 @@ export class Game {
   private emitRadius = 0;
   private emitNozzle = 0;
   private settle = 0;
+  private runs: Array<{ colour: number; left: number; speed: number; side: number }> = [];
 
   constructor(seed = 1) {
     this.rng = new Rng(seed);
@@ -128,19 +129,33 @@ export class Game {
     };
   }
 
-  /** Put bubbles straight into the arena: the first six, and after a reload. */
+  /**
+   * Put bubbles straight into the arena: the first six, and after a reload.
+   * They land in small groups of one colour, so there is a chain to find.
+   */
   seed(count: number, plain = false): void {
     const a = this.arena;
     const r = this.bubbleRadius();
+    let gx = 0;
+    let gy = 0;
+    let colour = 0;
+    let left = 0;
     for (let i = 0; i < count && this.liveCount() < this.capacity(); i++) {
       const b = this.rollBubble(r);
-      if (plain) {
-        b.special = "normal";
-        if (b.colour === RAINBOW) b.colour = this.rng.int(5);
+      if (plain) b.special = "normal";
+      if (left <= 0) {
+        left = plain ? 3 : PRODUCTION.runMin + this.rng.int(PRODUCTION.runMax - PRODUCTION.runMin + 1);
+        colour = plain ? (colour + 1 + this.rng.int(2)) % 5 : this.rng.int(5);
+        gx = this.rng.range(a.x + a.w * 0.15, a.x + a.w * 0.85);
+        gy = this.rng.range(a.y + a.h * 0.2, a.y + a.h * 0.8);
       }
-      for (let tries = 0; tries < 30; tries++) {
-        b.x = this.rng.range(a.x + r, a.x + a.w - r);
-        b.y = this.rng.range(a.y + r, a.y + a.h - r);
+      left--;
+      if (plain || b.colour !== RAINBOW) b.colour = colour;
+      for (let tries = 0; tries < 40; tries++) {
+        const ang = this.rng.range(0, Math.PI * 2);
+        const d = r * this.rng.range(1.2, 2.4 + tries * 0.1);
+        b.x = clamp(gx + Math.cos(ang) * d, a.x + r, a.x + a.w - r);
+        b.y = clamp(gy + Math.sin(ang) * d, a.y + r, a.y + a.h - r);
         if (!this.bubbles.some((o) => Math.hypot(o.x - b.x, o.y - b.y) < o.r + b.r)) break;
       }
       b.prevY = b.y;
@@ -149,12 +164,22 @@ export class Game {
   }
 
   private emitOne(): void {
-    const n = this.nozzles[this.emitNozzle % this.nozzles.length];
     const idx = this.emitNozzle % this.nozzles.length;
+    const n = this.nozzles[idx];
     this.emitNozzle++;
+    // each nozzle blows short runs of one colour that fly together
+    let run = this.runs[idx];
+    if (!run || run.left <= 0) {
+      run = this.runs[idx] = {
+        colour: this.rng.int(5), left: PRODUCTION.runMin + this.rng.int(PRODUCTION.runMax - PRODUCTION.runMin + 1),
+        speed: this.rng.range(0.45, 1.9), side: this.rng.range(-0.55, 0.55),
+      };
+    }
+    run.left--;
     const b = this.rollBubble(this.emitRadius);
-    const speed = PRODUCTION.launchSpeed * this.rng.range(0.45, 1.9);
-    const side = this.rng.range(-0.55, 0.55);
+    if (b.colour !== RAINBOW) b.colour = run.colour;
+    const speed = PRODUCTION.launchSpeed * run.speed * this.rng.range(0.8, 1.2);
+    const side = run.side + this.rng.range(-0.18, 0.18);
     b.x = n.x + n.dx * b.r * 0.3;
     b.y = n.y + n.dy * b.r * 0.3;
     b.vx = (n.dx - n.dy * side) * speed;
@@ -237,7 +262,7 @@ export class Game {
               b.vy -= uy * f * 4;
               o.vx += ux * f * 4;
               o.vy += uy * f * 4;
-              const fix = (min - d) * 0.18;
+              const fix = (min - d) * 0.3;
               b.x -= ux * fix;
               b.y -= uy * fix;
               o.x += ux * fix;
@@ -269,11 +294,18 @@ export class Game {
       const right = a.x + a.w - b.r;
       const top = a.y + b.r;
       const bottom = a.y + a.h - b.r;
-      // a bubble still leaving its nozzle may start outside the arena; it is pulled in, not teleported
-      if (b.x < left) { b.vx += (left - b.x) * PHYSICS.wallPush * h; if (b.emerge >= 1 && b.x < left - b.r) b.x = left - b.r; }
-      if (b.x > right) { b.vx -= (b.x - right) * PHYSICS.wallPush * h; if (b.emerge >= 1 && b.x > right + b.r) b.x = right + b.r; }
-      if (b.y < top) { b.vy += (top - b.y) * PHYSICS.wallPush * h; if (b.emerge >= 1 && b.y < top - b.r) b.y = top - b.r; }
-      if (b.y > bottom) { b.vy -= (b.y - bottom) * PHYSICS.wallPush * h; if (b.emerge >= 1 && b.y > bottom + b.r) b.y = bottom + b.r; }
+      if (b.emerge < 1) {
+        // a bubble still leaving its nozzle may start outside the arena: it is pulled in, not teleported
+        if (b.x < left) b.vx += (left - b.x) * PHYSICS.wallPush * h;
+        if (b.x > right) b.vx -= (b.x - right) * PHYSICS.wallPush * h;
+        if (b.y < top) b.vy += (top - b.y) * PHYSICS.wallPush * h;
+        if (b.y > bottom) b.vy -= (b.y - bottom) * PHYSICS.wallPush * h;
+      } else {
+        if (b.x < left) { b.x += (left - b.x) * 0.3; b.vx = Math.abs(b.vx) * 0.5; }
+        if (b.x > right) { b.x += (right - b.x) * 0.3; b.vx = -Math.abs(b.vx) * 0.5; }
+        if (b.y < top) { b.y += (top - b.y) * 0.3; b.vy = Math.abs(b.vy) * 0.5; }
+        if (b.y > bottom) { b.y += (bottom - b.y) * 0.3; b.vy = -Math.abs(b.vy) * 0.5; }
+      }
     }
   }
 

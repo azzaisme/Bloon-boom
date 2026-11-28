@@ -16,10 +16,10 @@ export interface MachineTier {
 export const TIERS: MachineTier[] = [
   { name: "Bubble Wand", capacity: 6, nozzles: 1, cost: 0 },
   { name: "Bubble Blower", capacity: 18, nozzles: 2, cost: 8 },
-  { name: "Bubble Generator", capacity: 42, nozzles: 3, cost: 55 },
-  { name: "Bubble Factory", capacity: 90, nozzles: 4, cost: 240 },
-  { name: "Bubble Reactor", capacity: 170, nozzles: 6, cost: 1100 },
-  { name: "Quantum Bubbler", capacity: 300, nozzles: 8, cost: 5500 },
+  { name: "Bubble Generator", capacity: 42, nozzles: 3, cost: 140 },
+  { name: "Bubble Factory", capacity: 90, nozzles: 4, cost: 1100 },
+  { name: "Bubble Reactor", capacity: 170, nozzles: 6, cost: 8000 },
+  { name: "Quantum Bubbler", capacity: 300, nozzles: 8, cost: 55000 },
 ];
 
 export const PRESSURE = {
@@ -48,7 +48,7 @@ export const BUBBLE = {
 
 export const WAVE = {
   /** Reach beyond the source's own edge, in arena px, before upgrades. */
-  baseReach: 74,
+  baseReach: 88,
   reachPerShockLevel: 0.11,
   bombReach: 1.9,
   rainbowReach: 1.5,
@@ -87,7 +87,7 @@ export interface UpgradeDefinition {
   describe: (level: number) => string;
 }
 
-export const PRICE = { baseFactor: 0.7, levelScale: 1.65 };
+export const PRICE = { baseFactor: 0.7, levelScale: 2.1 };
 
 const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
 
@@ -156,12 +156,15 @@ export const PRODUCTION = {
   maxSeconds: 1.5,
   perBubble: 0.05,
   launchSpeed: 520,
+  /** Bubbles leave a nozzle in runs of one colour, this many long, so a batch has groups to aim at. */
+  runMin: 2,
+  runMax: 4,
 };
 
 export const PHYSICS = {
   step: 1 / 60,
   drag: 1.6,
   wander: 16,
-  push: 9,
+  push: 15,
   wallPush: 14,
 };
