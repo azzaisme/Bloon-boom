@@ -2,7 +2,7 @@
 
 An incremental bubble-popping game. A llama in a bowler hat blows bubbles in from the left; a breeze carries them to a spike wall on the right, which always pops them. The longer a bubble lives, the more it pays, so you lay out fans, planks, whirlpools, portals and hoops to send bubbles the long way round, and spend pins to set off chains of your own.
 
-Hand-drawn rubber-hose cartoon look, drawn with [klad](https://github.com/klad-app/klad): the llama, every bubble shape in every colour, coins, spikes, gadgets, hoops and the machine come from klad drawings in `art/`. The game's own code paints only effects (waves, bursts, bolts, glows, score numbers) and the plain backdrop.
+Hand-drawn rubber-hose cartoon look, drawn with [klad](https://github.com/klad-app/klad): the llama, every bubble shape in every colour, coins, spikes, gadgets, hoops and the machine come from klad drawings in `art/`. Bubbles are drawn as soap film: a clear middle, colour gathering at the edge, an oily sheen, and a pop that snaps into a ring of mist and drops. The game's own code paints only effects (waves, bursts, bolts, glows, score numbers) and the plain backdrop.
 
 ## Run it
 

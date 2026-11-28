@@ -224,10 +224,10 @@ export class View {
     for (const b of game.bubbles) {
       if (b.life !== "live" || b.emerge < 1) continue;
       const ripe = game.ripeness(b.age);
-      if (ripe < 2) continue;
+      if (ripe < 3) continue;
       const k = Math.min(1, (ripe - 1) / 9);
-      ctx.globalAlpha = 0.25 + 0.5 * k;
-      ctx.lineWidth = 3 + 7 * k;
+      ctx.globalAlpha = 0.12 + 0.55 * k;
+      ctx.lineWidth = 2 + 6 * k;
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.r * 1.16 + 3 + (wob ? Math.sin(this.time * 5 + b.phase) * 1.5 : 0), 0, Math.PI * 2);
       ctx.stroke();
@@ -238,7 +238,10 @@ export class View {
       const pending = b.life === "pending";
       let k = b.r * BUBBLE_CELL * (0.25 + 0.75 * b.emerge);
       if (pending) k *= 1.1 + (wob ? Math.sin(this.time * 40 + b.phase) * 0.03 : 0);
-      const q = wob * Math.sin(this.time * 2.2 + b.phase) * 0.035;
+      // the film never holds still: two slow waves, plus a stretch along the way it is moving
+      const speed = Math.min(1, Math.hypot(b.vx, b.vy) / 260);
+      const q = wob * (Math.sin(this.time * 2.6 + b.phase) * 0.05 + Math.sin(this.time * 4.3 + b.phase * 2.3) * 0.025
+        + speed * 0.07 * (Math.abs(b.vx) > Math.abs(b.vy) ? 1 : -1));
       if (b.special === "ghost") ctx.globalAlpha = 0.72;
       this.atlas.bubble(ctx, b.colour, b.special, pending, b.x, b.y, k * (1 + q), k * (1 - q));
       if (b.special === "ghost") ctx.globalAlpha = 1;
@@ -438,35 +441,25 @@ export class View {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    // a soap bubble does not burst like a balloon: its film snaps back into a ring of mist and a few drops
     for (const b of this.bursts) {
       const t = b.age / 0.34;
       const hex = colourHex(b.colour);
-      const n = b.big ? 8 : 5;
-      ctx.globalAlpha = 1 - t * t;
+      const n = b.big ? 9 : 6;
+      const fade = 1 - t * t;
+      ctx.globalAlpha = fade * 0.8;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r * (1 + t * 0.45), 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(1, b.r * 0.1 * (1 - t));
+      ctx.strokeStyle = shade(hex, 1.35);
+      ctx.stroke();
+      ctx.fillStyle = shade(hex, 1.2);
       for (let i = 0; i < n; i++) {
-        const ang = b.seed + (i * Math.PI * 2) / n;
-        const r1 = b.r * (0.5 + t * 0.9);
-        const r2 = b.r * (0.9 + t * 1.2);
-        const c = Math.cos(ang);
-        const sn = Math.sin(ang);
+        const ang = b.seed + (i * Math.PI * 2) / n + (i % 2) * 0.3;
+        const rd = b.r * (0.85 + t * (0.9 + (i % 3) * 0.35));
         ctx.beginPath();
-        ctx.moveTo(b.x + c * r1, b.y + sn * r1);
-        ctx.lineTo(b.x + c * r2, b.y + sn * r2);
-        ctx.lineWidth = Math.max(4, b.r * 0.2);
-        ctx.strokeStyle = shade(hex, 0.3);
-        ctx.stroke();
-        ctx.lineWidth = Math.max(2, b.r * 0.09);
-        ctx.strokeStyle = shade(hex, 1.3);
-        ctx.stroke();
-        if (b.big) {
-          // droplets
-          const a2 = ang + Math.PI / n;
-          const rd = b.r * (1 + t * 1.5);
-          ctx.beginPath();
-          ctx.arc(b.x + Math.cos(a2) * rd, b.y + Math.sin(a2) * rd + t * t * 18, Math.max(2, b.r * 0.12 * (1 - t)), 0, Math.PI * 2);
-          ctx.fillStyle = hex;
-          ctx.fill();
-        }
+        ctx.arc(b.x + Math.cos(ang) * rd, b.y + Math.sin(ang) * rd + t * t * 22, Math.max(1.2, b.r * (0.07 + (i % 2) * 0.05) * (1 - t * 0.7)), 0, Math.PI * 2);
+        ctx.fill();
       }
     }
     ctx.globalAlpha = 1;

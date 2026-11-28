@@ -69,12 +69,22 @@ def rrect(x, y, w, h, r, per=5):
     return dens(pts, 3)
 
 
-def polys(geom):
-    """The outer rings of whatever shapely returned."""
+def polys(geom, depth=0):
+    """Whatever shapely returned, as rings without holes: a piece with a hole is cut in two through it."""
     if geom.is_empty:
         return []
-    parts = getattr(geom, "geoms", [geom])
-    return [list(p.exterior.coords)[:-1] for p in parts if p.geom_type == "Polygon" and p.area > 1]
+    out = []
+    for p in getattr(geom, "geoms", [geom]):
+        if p.geom_type != "Polygon" or p.area < 1:
+            continue
+        if not p.interiors or depth > 6:
+            out.append(list(p.exterior.coords)[:-1])
+            continue
+        x = Polygon(p.interiors[0]).centroid.x
+        x0, y0, x1, y1 = p.bounds
+        out += polys(p.intersection(sh_box(x0 - 1, y0 - 1, x, y1 + 1)), depth + 1)
+        out += polys(p.intersection(sh_box(x, y0 - 1, x1 + 1, y1 + 1)), depth + 1)
+    return out
 
 
 def scaled(pts, r):
@@ -133,7 +143,7 @@ def power_bubble(r, colour, power, mood, t):
     """One bubble around 0,0; colour is 0..4 or 5 for the rainbow.  A power bubble has the shape of its power."""
     rainbow = colour == 5
     hexc = "#ffe45c" if rainbow else COLOURS[colour]
-    lw = max(5.0, r * 0.1)
+    lw = max(3.5, r * 0.07)
     body = outline(power, r)
     shape = Polygon(body).buffer(0)
 
@@ -143,20 +153,47 @@ def power_bubble(r, colour, power, mood, t):
             blob(oval(sx * 0.62 * r, -0.86 * r, 0.36 * r, 0.26 * r, 18), "#ffd447", t.at(0, 0, rot=0), lw * 0.9)
         blob(oval(0, -1.12 * r, 0.14 * r, 0.14 * r, 12), "#d9503f", t, lw * 0.8)
 
+    # soap film: a clear middle, colour gathering towards the edge
+    def rim(width, colour):
+        for part in polys(shape.difference(shape.buffer(-width * r))):
+            fill(part, colour, t)
+
     if rainbow:
         n = len(RAINBOW)
         for i, c in enumerate(RAINBOW):
             a = -1.5 * r + 3 * r * i / n
             band = sh_rotate(sh_box(a, -3 * r, a + 3 * r / n + 0.5, 3 * r), 0.5, origin=(0, 0), use_radians=True)
             for part in polys(shape.intersection(band)):
-                fill(part, c + "e6", t)
-        edge = INK
+                fill(part, c + "74", t)
+            for part in polys(shape.difference(shape.buffer(-0.16 * r)).intersection(band)):
+                fill(part, c + "b0", t)
+        edge = "#fffdf2"
     else:
-        fill(body, shade(hexc, 1.12) + "ec", t)
-        # the darker side away from the light
-        for part in polys(shape.difference(sh_translate(shape, -0.17 * r, -0.19 * r)).buffer(-0.02 * r)):
-            fill(part, shade(hexc, 0.74) + "90", t)
-        edge = shade(hexc, 0.3)
+        fill(body, shade(hexc, 1.3) + "6c", t)
+        rim(0.3, hexc + "40")
+        rim(0.17, hexc + "70")
+        rim(0.08, shade(hexc, 0.85) + "90")
+        edge = shade(hexc, 0.62)
+
+    # the film's oily colours, swimming just inside the edge, and light coming through at the bottom right
+    def sheen(inset, lo, hi, colour, size):
+        for ring in polys(shape.buffer(-inset * r)):
+            run = []
+            for x, y in ring + ring[:1]:
+                a = math.degrees(math.atan2(y, x))
+                if lo <= a <= hi:
+                    run.append((x, y))
+                else:
+                    if len(run) >= 3:
+                        ink(run, t, size, colour, weight=False)
+                    run = []
+            if len(run) >= 3:
+                ink(run, t, size, colour, weight=False)
+
+    sheen(0.13, -80, -15, "#ff9ad5c0", r * 0.075)
+    sheen(0.2, -65, -25, "#fff3a8b0", r * 0.05)
+    sheen(0.13, 105, 170, "#9af0ffc0", r * 0.075)
+    sheen(0.12, 20, 75, "#fffdf2d8", r * 0.07)
 
     # an old cartoon window-pane highlight, top left
     hx, hy, hk = SHINE.get(power, (-0.42, -0.44, 1))
@@ -166,6 +203,8 @@ def power_bubble(r, colour, power, mood, t):
     bar = shade(hexc, 1.1)
     ink([(0.0, -0.17 * r), (0.01 * r, 0.14 * r)], hl, max(3, r * 0.045), bar, taper=False, flat=True)
     ink([(-0.22 * r, 0.0), (0.23 * r, -0.02 * r)], hl, max(3, r * 0.045), bar, taper=False, flat=True)
+
+    fill(oval(0.2 * r, 0.26 * r, 0.09 * r, 0.06 * r, 10), "#fffdf2c0", hl)
 
     look = "scared" if mood == "scared" else "bliss" if rainbow else "stars" if power == "bonus" else \
         "angry" if power == "bomb" else "calm"
