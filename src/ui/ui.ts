@@ -80,6 +80,9 @@ export class Ui {
         this.shopKey = "";
         $("shop-list").scrollTop = 0;
       }));
+    // tap a bar in the top row to be told what it is
+    $("heat").addEventListener("click", () => this.toast("Frenzy bar", `every pop fills it; when full, your next chain pays ×${this.game.frenzyPay()}`));
+    $("grudge").addEventListener("click", () => this.toast("The sun's temper", "it fills by itself; when full the sun throws a tantrum at your bubbles"));
     $("offers").addEventListener("click", (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
       const g = this.game;
@@ -470,7 +473,8 @@ export class Ui {
     }
     $("grudge-fill").style.width = `${(g.tantrum ? 1 : g.grudge) * 100}%`;
     bar.classList.toggle("mad", !!g.tantrum || g.grudge > 0.85);
-    $("grudge-label").textContent = g.tantrum ? (g.tantrum.warn > 0 ? "Uh oh" : "Tantrum") : "Sun";
+    const label = g.tantrum ? "Tantrum!" : `Tantrum in ${Math.max(1, Math.ceil((1 - g.grudge) * RISK.grudgeSeconds))} s`;
+    if ($("grudge-label").textContent !== label) $("grudge-label").textContent = label;
     const d = g.dare;
     const key = [d ? `${d.on}${Math.ceil(d.left)}${d.pops}` : "", Math.ceil(g.wheelLeft), g.wheelLeft > 0 ? g.wheelStake() : 0,
       g.flipOffer ? `${g.flipOffer.stake}${Math.ceil(g.flipOffer.left)}${Math.min(g.flipOffer.stake, Math.floor(g.wallet))}` : "", this.spinning].join("|");
@@ -535,7 +539,7 @@ export class Ui {
       $("collected").textContent = `${g.collected()} / ${UNLOCK_TOTAL}`;
       $("heat-fill").style.width = `${g.heat}%`;
       $("heat").classList.toggle("ready", g.frenzyArmed);
-      $("heat-label").textContent = g.frenzyArmed ? `Frenzy ready: next chain ×${g.frenzyPay()}` : g.combo.frenzy && g.combo.chain > 0 ? "Frenzy!" : "Heat";
+      $("heat-label").textContent = g.frenzyArmed ? `Frenzy ready: next chain ×${g.frenzyPay()}` : g.combo.frenzy && g.combo.chain > 0 ? "Frenzy!" : `Frenzy ×${g.frenzyPay()} · ${Math.round(g.heat)}%`;
       $("tier-name").textContent = t ? "Tutorial" : TIERS[g.tier].name + (g.stars ? `  ★ ${g.stars}` : "");
       $("capacity").textContent = `${live} / ${cap} bubbles${g.perSecond() ? ` · ${+g.perSecond().toFixed(1)} a second` : ""} · ${g.placed()} / ${g.slots()} gadgets out`;
       const full = plan.room === 0;
