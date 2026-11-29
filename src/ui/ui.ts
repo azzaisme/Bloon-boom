@@ -475,30 +475,46 @@ export class Ui {
     bar.classList.toggle("mad", !!g.tantrum || g.grudge > 0.85);
     const label = g.tantrum ? "Tantrum!" : `Tantrum in ${Math.max(1, Math.ceil((1 - g.grudge) * RISK.grudgeSeconds))} s`;
     if ($("grudge-label").textContent !== label) $("grudge-label").textContent = label;
+    // Each card is built once and stays; only its numbers are rewritten.  (Rebuilding a card every tick replayed its
+    // entrance, so it blinked, and a button could be swapped out from under a tap.)
     const d = g.dare;
-    const key = [d ? `${d.on}${Math.ceil(d.left)}${d.pops}` : "", Math.ceil(g.wheelLeft), g.wheelLeft > 0 ? g.wheelStake() : 0,
-      g.flipOffer ? `${g.flipOffer.stake}${Math.ceil(g.flipOffer.left)}${Math.min(g.flipOffer.stake, Math.floor(g.wallet))}` : "", this.spinning].join("|");
-    if (key === this.offerKey) return;
-    this.offerKey = key;
-    const out: string[] = [];
-    const total = WHEEL.reduce((n, w) => n + w.weight, 0);
-    const slices = (hit: number) => `<div class="slices">${WHEEL.map((w, i) => `<span class="${i === hit ? "hit" : ""}">${Math.round((w.weight / total) * 100)}% ${w.name}</span>`).join("")}</div>`;
+    const cards: Array<{ id: string; html: () => string; vals: Record<string, string> }> = [];
+    const v = (name: string) => `<span data-v="${name}"></span>`;
     if (d && !d.on) {
-      out.push(`<div class="offer dare"><b>The sun dares you</b> Pop ${RISK.darePops} in ${RISK.dareSeconds} s. Stake ${fmt(d.stake)}, win ${fmt(d.stake * RISK.darePays)}. <i>${Math.ceil(d.left)} s</i>
-        <button class="btn small can" data-act="dare-yes">Take it</button><button class="btn small" data-act="dare-no">No</button></div>`);
+      cards.push({ id: "dare-offer", vals: { stake: fmt(d.stake), win: fmt(d.stake * RISK.darePays), left: `${Math.ceil(d.left)} s` },
+        html: () => `<b>The sun dares you</b> Pop ${RISK.darePops} in ${RISK.dareSeconds} s. Stake ${v("stake")}, win ${v("win")}. <i>${v("left")}</i>
+          <button class="btn small can" data-act="dare-yes">Take it</button><button class="btn small" data-act="dare-no">No</button>` });
     } else if (d) {
-      out.push(`<div class="offer dare"><b>Dare</b> ${Math.max(0, d.pops)} more to pop · <i>${Math.ceil(d.left)} s</i> · ${fmt(d.stake * RISK.darePays)} if you make it</div>`);
+      cards.push({ id: "dare-on", vals: { pops: String(Math.max(0, d.pops)), left: `${Math.ceil(d.left)} s`, win: fmt(d.stake * RISK.darePays) },
+        html: () => `<b>Dare</b> ${v("pops")} more to pop · <i>${v("left")}</i> · ${v("win")} if you make it` });
     }
     if (!this.spinning && g.wheelLeft > 0 && g.wheelStake() >= 1) {
-      out.push(`<div class="offer"><img class="mini" src="${PIC}reel-lose.png" alt=""><b>The sun's slots</b> Stake ${fmt(g.wheelStake())} (a quarter of your points). <i>${Math.ceil(g.wheelLeft)} s</i>
-        <button class="btn small can" data-act="spin">Pull</button>${slices(-1)}</div>`);
+      const total = WHEEL.reduce((n, w) => n + w.weight, 0);
+      cards.push({ id: "slots-offer", vals: { stake: fmt(g.wheelStake()), left: `${Math.ceil(g.wheelLeft)} s` },
+        html: () => `<img class="mini" src="${PIC}reel-lose.png" alt=""><b>The sun's slots</b> Stake ${v("stake")} (a quarter of your points). <i>${v("left")}</i>
+          <button class="btn small can" data-act="spin">Pull</button><div class="slices">${WHEEL.map((w) => `<span>${Math.round((w.weight / total) * 100)}% ${w.name}</span>`).join("")}</div>` });
     }
     const f = g.flipOffer;
     if (f && Math.min(f.stake, Math.floor(g.wallet)) >= 1) {
-      out.push(`<div class="offer"><b>Double or nothing</b> ${fmt(Math.min(f.stake, Math.floor(g.wallet)))} of your points on a coin. <i>${Math.ceil(f.left)} s</i>
-        <button class="btn small can" data-act="flip">Flip</button></div>`);
+      cards.push({ id: "flip-offer", vals: { stake: fmt(Math.min(f.stake, Math.floor(g.wallet))), left: `${Math.ceil(f.left)} s` },
+        html: () => `<b>Double or nothing</b> ${v("stake")} of your points on a coin. <i>${v("left")}</i>
+          <button class="btn small can" data-act="flip">Flip</button>` });
     }
-    $("offers").innerHTML = out.join("");
+    const box = $("offers");
+    this.offerKey = cards.map((c) => c.id).join("|") || " ";
+    for (const el of [...box.children] as HTMLElement[]) if (!cards.some((c) => c.id === el.dataset.card)) el.remove();
+    for (const c of cards) {
+      let el = box.querySelector<HTMLElement>(`[data-card="${c.id}"]`);
+      if (!el) {
+        el = Object.assign(document.createElement("div"), { className: `offer${c.id.startsWith("dare") ? " dare" : ""}`, innerHTML: c.html() });
+        el.dataset.card = c.id;
+        box.appendChild(el);
+      }
+      for (const [name, text] of Object.entries(c.vals)) {
+        const span = el.querySelector<HTMLElement>(`[data-v="${name}"]`);
+        if (span && span.textContent !== text) span.textContent = text;
+      }
+    }
   }
 
   showResult(r: CascadeResult): void {
