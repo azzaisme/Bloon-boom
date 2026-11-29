@@ -43,6 +43,10 @@ export class View {
   /** Seconds the llama keeps blowing, and how hard it hops for a big chain. */
   blowing = 0;
   cheer = 0;
+  /** Seconds the sun spends cackling over points it just took, or sulking over points it just lost. */
+  gloat = 0;
+  sulk = 0;
+  private sunAt = { x: 0, y: 0 };
   comboPulse = 0;
 
   private ctx: CanvasRenderingContext2D;
@@ -108,6 +112,11 @@ export class View {
   setLayout(layout: Layout): void {
     this.layout = layout;
     this.scale = Math.min(this.canvas.width / layout.w, this.canvas.height / WORLD_H);
+  }
+
+  /** Where the sun is on the page, in CSS pixels. */
+  sunPage(): { x: number; y: number } {
+    return this.toPage(this.sunAt.x, this.sunAt.y);
   }
 
   /** From world units to a place on the page, in CSS pixels. */
@@ -215,6 +224,8 @@ export class View {
     for (let i = 0; i < m.kick.length; i++) m.kick[i] = Math.max(0, (m.kick[i] ?? 0) - dt * 6);
     this.blowing = Math.max(0, this.blowing - dt);
     this.cheer = Math.max(0, this.cheer - dt * 1.3);
+    this.gloat = Math.max(0, this.gloat - dt);
+    this.sulk = Math.max(0, this.sulk - dt);
     this.comboPulse = Math.max(0, this.comboPulse - dt * 3);
     this.shake = Math.max(0, this.shake - dt * 30);
     for (const r of this.rings) r.age += dt;
@@ -363,11 +374,13 @@ export class View {
     const m = Math.min(1.25, Math.max(0.7, sky / 520));
     // The sun is the villain: sugar-sweet while calm, then it heats up, grows teeth and leans in over the bubbles.
     const fit = this.mood.tantrum;
-    const mad = fit ? 1 : Math.max(0, (this.mood.grudge - 0.6) / 0.4);
-    const lunge = fit ? (fit.warn > 0 ? 1 : 0.7) : mad * mad * 0.35;
+    const gloat = this.gloat > 0;
+    const mad = fit ? 1 : Math.max(gloat ? 0.9 : 0, (this.mood.grudge - 0.6) / 0.4);
+    const lunge = fit ? (fit.warn > 0 ? 1 : 0.7) : gloat ? 0.6 : mad * mad * 0.35;
     const sx0 = left + wide * 0.82 - 46 * m * lunge;
     const sy0 = sky * 0.2 + 30 * m * lunge;
     const size = m * (1 + 0.38 * lunge);
+    this.sunAt = { x: sx0, y: sy0 };
     ctx.save();
     ctx.translate(sx0 + Math.sin(t * 47) * 2.2 * mad, sy0 + Math.sin(t * (1.1 + mad * 5)) * 2);
     ctx.scale(size, size);
@@ -386,8 +399,9 @@ export class View {
       ctx.globalAlpha = 1;
     }
     let face = "sun-sweet";
-    if (fit && fit.warn <= 0) face = Math.floor(t * 7) % 2 ? "sun-laugh" : "sun-snarl"; // cackling
+    if (gloat || (fit && fit.warn <= 0)) face = Math.floor(this.time * 7) % 2 ? "sun-laugh" : "sun-snarl"; // cackling
     else if (fit || mad > 0.55) face = "sun-snarl";
+    else if (this.sulk > 0) face = "sun-sulk";
     else if (mad > 0) face = "sun-smirk";
     else if ((t * 0.31 + 0.2) % 1 < 0.035) face = "sun-shut";
     A.draw(ctx, face, 0, face === "sun-laugh" ? 6 : 0);

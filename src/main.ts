@@ -110,6 +110,14 @@ const ui = new Ui(game, settings, {
     if (what !== "dare") vibrate(good ? [15, 30, 15] : [60]);
     save();
   },
+  sunPage: () => view.sunPage(),
+  sunMood(mood, seconds) {
+    if (mood === "gloat") {
+      view.gloat = seconds;
+      view.sulk = 0;
+    } else if (view.gloat <= 0) view.sulk = seconds;
+  },
+  note: (step) => audio.chime(step),
   onRebirth(stars) {
     void audio.unlock();
     for (let i = 0; i < 5; i++) window.setTimeout(() => audio.chime(3 + i * 2), i * 90);
@@ -338,8 +346,8 @@ function frame(now: number): void {
         else if (f.phase === "start" && f.what === "nap") ui.toast("A gadget fell asleep", "tap it awake");
       } else if (f.kind === "dare") {
         if (f.phase === "offered") audio.chime(5);
-        else if (f.phase === "won") { ui.banner("Dare won!", `+${fmt(f.points)}`); for (let i = 0; i < 3; i++) window.setTimeout(() => audio.chime(8 + i * 2), i * 80); }
-        else if (f.phase === "lost") ui.toast("Dare lost", `−${fmt(f.points)}`);
+        else if (f.phase === "won") { ui.banner("Dare won!", `+${fmt(f.points)}`); ui.sunPays(f.points); for (let i = 0; i < 3; i++) window.setTimeout(() => audio.chime(8 + i * 2), i * 80); }
+        else if (f.phase === "lost") { ui.toast("Dare lost", `−${fmt(f.points)}`); view.gloat = 2.2; }
         else if (f.phase === "refused") ui.toast("The sun is annoyed", "grudge up");
       } else if (f.kind === "bet") {
         ui.banner(f.won ? "Bet won!" : "Bet lost", f.won ? `+${f.stars} ★` : `−${f.stars} ★`);

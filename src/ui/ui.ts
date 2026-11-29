@@ -13,6 +13,12 @@ export interface UiHooks {
   onStow(): void;
   /** A dare was answered, the wheel spun or a coin flipped: something to save, and to make a noise about. */
   onGamble(what: "dare" | "wheel" | "flip", good: boolean): void;
+  /** Where the sun is on the page. */
+  sunPage(): { x: number; y: number };
+  /** The sun cackles over what it took, or sulks over what it lost, for this many seconds. */
+  sunMood(mood: "gloat" | "sulk", seconds: number): void;
+  /** A short note, higher for a bigger step. */
+  note(step: number): void;
   /** Started over, for this many soap stars. */
   onRebirth(stars: number): void;
   onSettings(s: Settings): void;
@@ -25,6 +31,9 @@ export interface UiHooks {
   /** What the menu says about the saved game; empty when there is none. */
   menuNote(): string;
 }
+
+/** Where the klad pictures for the page live. */
+const PIC = `${import.meta.env.BASE_URL}ui/`;
 
 type Tab = "machine" | UnlockGroup | "stars";
 
@@ -74,18 +83,28 @@ export class Ui {
     $("offers").addEventListener("click", (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
       const g = this.game;
+      const here = (e.target as HTMLElement).getBoundingClientRect();
+      const from = { x: here.left + here.width / 2, y: here.top + here.height / 2 };
       if (act === "dare-yes" || act === "dare-no") {
-        g.answerDare(act === "dare-yes");
+        const took = g.answerDare(act === "dare-yes") && act === "dare-yes";
         this.hooks.onGamble("dare", act === "dare-yes");
-      } else if (act === "spin") {
-        const r = g.spin();
-        if (r) {
-          this.spun = { slice: r.slice, won: r.won, stake: r.stake, until: performance.now() + 3200 };
-          this.hooks.onGamble("wheel", r.won >= r.stake);
+        // the sun holds the stake until the dare is settled
+        if (took) {
+          this.sinking = performance.now() + 900;
+          this.shower(this.walletAt(), this.hooks.sunPage(), 8);
         }
+      } else if (act === "spin") {
+        if (this.spinning) return;
+        const r = g.spin();
+        if (r) this.playSlots(r);
       } else if (act === "flip") {
+        const stake = g.flipOffer ? Math.min(g.flipOffer.stake, g.wallet) : 0;
         const won = g.flip();
-        if (won !== null) this.hooks.onGamble("flip", won);
+        if (won !== null) {
+          this.hooks.onGamble("flip", won);
+          if (won) this.payOut(from, stake, 10);
+          else this.sunTakes(this.walletAt(), 12, 1.6);
+        }
       }
       this.offerKey = "";
     });
@@ -279,7 +298,165 @@ export class Ui {
   private rebirthArmed = 0;
   private betArmed = 0;
   private offerKey = "";
-  private spun: { slice: number; won: number; stake: number; until: number } | null = null;
+  private spinning = false;
+  /** Points already owned that the counter has not been shown yet: winnings still on their way out of the machine. */
+  private owed = 0;
+  /** Until then the counter rolls down instead of dropping, so a stake is seen to leave. */
+  private sinking = 0;
+
+  private walletAt(): { x: number; y: number } {
+    const r = $("wallet").getBoundingClientRect();
+    return { x: r.left + Math.min(40, r.width / 2), y: r.top + r.height / 2 };
+  }
+
+  /** Coins (or a star) fly from one place on the page to another. */
+  private shower(from: { x: number; y: number }, to: { x: number; y: number }, count: number, pic = "fly-coin", land?: () => void): void {
+    if (this.settings.reducedMotion) {
+      land?.();
+      return;
+    }
+    for (let i = 0; i < count; i++) {
+      const el = Object.assign(new Image(), { src: `${PIC}${pic}.png`, className: "flycoin", alt: "" });
+      document.body.appendChild(el);
+      const sx = from.x + (Math.random() - 0.5) * 36;
+      const sy = from.y + (Math.random() - 0.5) * 20;
+      const mx = (sx + to.x) / 2 + (Math.random() - 0.5) * 120;
+      const my = Math.min(sy, to.y) - 30 - Math.random() * 70;
+      const spin = (Math.random() - 0.5) * 720;
+      const anim = el.animate([
+        { transform: `translate(${sx}px, ${sy}px) scale(0.5) rotate(0deg)`, opacity: 0 },
+        { transform: `translate(${sx}px, ${sy - 12}px) scale(1.1) rotate(${spin * 0.1}deg)`, opacity: 1, offset: 0.12 },
+        { transform: `translate(${mx}px, ${my}px) scale(1.15) rotate(${spin * 0.55}deg)`, opacity: 1, offset: 0.55 },
+        { transform: `translate(${to.x}px, ${to.y}px) scale(0.55) rotate(${spin}deg)`, opacity: 0.7 },
+      ], { duration: 620 + Math.random() * 260, delay: i * 38, easing: "ease-in-out", fill: "backwards" });
+      anim.onfinish = () => {
+        el.remove();
+        if (i === 0 || i === count - 1 || i % 4 === 0) land?.();
+      };
+    }
+  }
+
+  private bumpPoints(bad = false): void {
+    const stat = $("points-stat");
+    stat.classList.remove("bump", "robbed");
+    void stat.offsetWidth;
+    stat.classList.add(bad ? "robbed" : "bump");
+  }
+
+  /** Winnings pour from somewhere into the points, which only then count them. */
+  payOut(from: { x: number; y: number }, points: number, coins: number): void {
+    this.owed += points;
+    let paid = false;
+    this.shower(from, this.walletAt(), coins, "fly-coin", () => {
+      if (!paid) this.owed -= points;
+      paid = true;
+      this.bumpPoints();
+      this.hooks.note(10);
+    });
+    this.hooks.sunMood("sulk", 2.6);
+  }
+
+  /** The sun pays up from where it hangs (a dare won). */
+  sunPays(points: number): void {
+    this.payOut(this.hooks.sunPage(), points, 18);
+  }
+
+  /** Coins are swept off to the sun, which is delighted. */
+  sunTakes(from: { x: number; y: number }, coins: number, seconds: number): void {
+    this.sinking = performance.now() + 900;
+    this.bumpPoints(true);
+    this.shower(from, this.hooks.sunPage(), coins);
+    this.hooks.sunMood("gloat", seconds);
+  }
+
+  private slots: HTMLElement | null = null;
+  private timers: number[] = [];
+  private later(ms: number, run: () => void): void {
+    this.timers.push(window.setTimeout(run, ms));
+  }
+
+  /**
+   * The sun's slot machine.  The spin is already settled; this plays it out: the stake flies in, the lever drops, the reels
+   * stop one by one, and then the winnings pour into the points or the sun makes off with the lot.
+   */
+  private playSlots(r: { slice: number; stake: number; won: number }): void {
+    const ids = WHEEL.map((w) => w.id);
+    const id = ids[r.slice];
+    const still = this.settings.reducedMotion;
+    this.spinning = true;
+    this.offerKey = "";
+    this.slots ??= $("stage").appendChild(Object.assign(document.createElement("div"), { id: "slots" }));
+    const box = this.slots;
+    box.className = "";
+    box.innerHTML = `<div class="cab"><img class="body" src="${PIC}slots-body.png" alt=""><div class="marquee">The sun's slots</div>
+      <div class="reels">${[0, 1, 2].map(() => `<div class="reel"><div class="strip"></div></div>`).join("")}</div>
+      <div class="readout">${fmt(r.stake)} in…</div><img class="lever" src="${PIC}slots-lever.png" alt=""></div>`;
+    void box.offsetWidth;
+    box.classList.add("in");
+    const cab = box.querySelector<HTMLElement>(".cab")!;
+    const spot = (fx: number, fy: number) => {
+      const c = cab.getBoundingClientRect();
+      return { x: c.left + c.width * fx, y: c.top + c.height * fy };
+    };
+    // the stake goes in: the counter rolls down by it, and holds the winnings back until they pour out
+    this.owed += r.won;
+    this.sinking = performance.now() + 1200;
+    if (!still) this.shower(this.walletAt(), spot(0.5, 0.12), 10);
+    const strips = [...box.querySelectorAll<HTMLElement>(".strip")];
+    const stops = [1150, 1650, 2250];
+    strips.forEach((strip, i) => {
+      const n = still ? 1 : 14 + i * 7;
+      const tiles: string[] = [];
+      for (let k = 0; k < n - 1; k++) tiles.push(ids[(k * 5 + i * 2 + ((k * k) % 3)) % ids.length]);
+      tiles.push(id);
+      strip.innerHTML = tiles.map((t) => `<img src="${PIC}reel-${t}.png" alt="">`).join("");
+      if (still) return;
+      strip.animate([{ transform: "translateY(0)" }, { transform: `translateY(${(-(n - 1) / n) * 100}%)` }],
+        { duration: stops[i] - 300, delay: 300, easing: "cubic-bezier(0.18, 0.62, 0.3, 1.06)", fill: "both" });
+      this.later(stops[i], () => {
+        this.hooks.note(4 + i * 2);
+        strip.parentElement!.classList.add("stopped");
+      });
+    });
+    if (!still) this.later(180, () => box.querySelector(".lever")!.classList.add("pulled"));
+    this.later(still ? 100 : stops[2] + 350, () => {
+      const read = box.querySelector<HTMLElement>(".readout")!;
+      const tray = spot(0.5, 0.85);
+      const gain = r.won - r.stake;
+      this.hooks.onGamble("wheel", r.won >= r.stake);
+      if (id === "lose") {
+        read.textContent = `The sun takes it  −${fmt(r.stake)}`;
+        box.classList.add("lost");
+        this.bumpPoints(true);
+        this.shower(tray, this.hooks.sunPage(), 18);
+        this.hooks.sunMood("gloat", 2.8);
+      } else {
+        read.textContent = id === "nap" ? "Stake back… and a gadget dozes off" : id === "star" ? "Stake back and a soap star!" : `${WHEEL[r.slice].name}!  +${fmt(gain)}`;
+        box.classList.add(gain > 0 || id === "star" ? "won" : "even");
+        this.owed -= r.won;
+        this.payOut(tray, r.won, id === "triple" ? 30 : id === "double" ? 20 : id === "half" ? 14 : 8);
+        if (id === "star") this.shower(tray, this.rectMid($("open-shop")), 1, "fly-star");
+        if (id === "nap") this.hooks.sunMood("gloat", 1.4);
+      }
+      if (id === "lose") this.owed -= r.won;
+      this.later(2500, () => {
+        box.classList.remove("in");
+        box.classList.add("out");
+        this.later(260, () => {
+          box.className = "";
+          box.innerHTML = "";
+          this.spinning = false;
+          this.offerKey = "";
+          this.timers.length = 0;
+        });
+      });
+    });
+  }
+
+  private rectMid(el: HTMLElement): { x: number; y: number } {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
 
   /** The sun's grudge in the top bar, and whatever it is offering just now: a dare, its wheel, a flip. */
   private offers(): void {
@@ -294,10 +471,9 @@ export class Ui {
     $("grudge-fill").style.width = `${(g.tantrum ? 1 : g.grudge) * 100}%`;
     bar.classList.toggle("mad", !!g.tantrum || g.grudge > 0.85);
     $("grudge-label").textContent = g.tantrum ? (g.tantrum.warn > 0 ? "Uh oh" : "Tantrum") : "Sun";
-    if (this.spun && performance.now() > this.spun.until) this.spun = null;
     const d = g.dare;
     const key = [d ? `${d.on}${Math.ceil(d.left)}${d.pops}` : "", Math.ceil(g.wheelLeft), g.wheelLeft > 0 ? g.wheelStake() : 0,
-      g.flipOffer ? `${g.flipOffer.stake}${Math.ceil(g.flipOffer.left)}${Math.min(g.flipOffer.stake, Math.floor(g.wallet))}` : "", this.spun?.slice ?? -1].join("|");
+      g.flipOffer ? `${g.flipOffer.stake}${Math.ceil(g.flipOffer.left)}${Math.min(g.flipOffer.stake, Math.floor(g.wallet))}` : "", this.spinning].join("|");
     if (key === this.offerKey) return;
     this.offerKey = key;
     const out: string[] = [];
@@ -309,12 +485,9 @@ export class Ui {
     } else if (d) {
       out.push(`<div class="offer dare"><b>Dare</b> ${Math.max(0, d.pops)} more to pop · <i>${Math.ceil(d.left)} s</i> · ${fmt(d.stake * RISK.darePays)} if you make it</div>`);
     }
-    if (this.spun) {
-      const s = this.spun;
-      out.push(`<div class="offer"><b>${WHEEL[s.slice].name}</b> ${s.won > s.stake ? `+${fmt(s.won - s.stake)}` : s.won < s.stake ? `−${fmt(s.stake - s.won)}` : "stake back"}${slices(s.slice)}</div>`);
-    } else if (g.wheelLeft > 0 && g.wheelStake() >= 1) {
-      out.push(`<div class="offer"><b>The sun's wheel</b> Stake ${fmt(g.wheelStake())} (a quarter of your points). <i>${Math.ceil(g.wheelLeft)} s</i>
-        <button class="btn small can" data-act="spin">Spin</button>${slices(-1)}</div>`);
+    if (!this.spinning && g.wheelLeft > 0 && g.wheelStake() >= 1) {
+      out.push(`<div class="offer"><img class="mini" src="${PIC}reel-lose.png" alt=""><b>The sun's slots</b> Stake ${fmt(g.wheelStake())} (a quarter of your points). <i>${Math.ceil(g.wheelLeft)} s</i>
+        <button class="btn small can" data-act="spin">Pull</button>${slices(-1)}</div>`);
     }
     const f = g.flipOffer;
     if (f && Math.min(f.stake, Math.floor(g.wallet)) >= 1) {
@@ -348,9 +521,11 @@ export class Ui {
       cap, live, plan.count, Math.round(plan.radius), Math.round(g.pressure * 100), g.collected(),
       t?.step, this.shopOpen(), loose].join("|");
     // the points roll: a fifth of the way there each frame, never short of a whole point
-    if (this.shown !== g.wallet) {
-      const d = g.wallet - this.shown;
-      this.shown = this.shown < 0 || d < 0 || this.settings.reducedMotion ? g.wallet : this.shown + Math.max(1, Math.ceil(d * 0.2));
+    const have = Math.max(0, g.wallet - this.owed);
+    if (this.shown !== have) {
+      const d = have - this.shown;
+      if (this.shown < 0 || this.settings.reducedMotion || (d < 0 && performance.now() > this.sinking)) this.shown = have;
+      else this.shown += d > 0 ? Math.max(1, Math.ceil(d * 0.2)) : Math.min(-1, Math.floor(d * 0.14));
       $("wallet").textContent = fmt(this.shown);
     }
     if (key !== this.last) {

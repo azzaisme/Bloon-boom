@@ -430,3 +430,35 @@ body.compact #grudge-label { font-size: 12px; }
   .offer .slices { grid-template-columns: repeat(6, auto); gap: 0 8px; font-size: 10px; }
   .offer button { transform: scale(0.8); margin: -4px; }
 }
+
+/* coins on their way to the points, or to the sun */
+.flycoin { position: fixed; left: -13px; top: -13px; width: 26px; height: 26px; z-index: 9; pointer-events: none; will-change: transform, opacity; }
+#points-stat.robbed { animation: robbed 0.5s; }
+@keyframes robbed { 20% { transform: translateX(-5px) rotate(-2deg); } 40% { transform: translateX(5px) rotate(2deg); } 60% { transform: translateX(-3px); } 20%, 60% { box-shadow: 0 0 0 3px var(--red); } }
+.offer .mini { width: 26px; height: 26px; margin: -4px 0; }
+
+/* the sun's slot machine: a klad cabinet with the reels, the words and the lever laid over it */
+#slots { position: absolute; inset: 0; z-index: 8; display: none; place-items: center; pointer-events: none; background: radial-gradient(closest-side, #13142a88, #13142a00); }
+#slots.in, #slots.out { display: grid; }
+#slots .cab { position: relative; height: min(330px, 96%); aspect-ratio: 464 / 372; container-type: size; }
+#slots.in .cab { animation: slots-in 0.32s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+#slots.out .cab { animation: slots-in 0.24s ease-in reverse both; }
+@keyframes slots-in { from { transform: translateY(40%) scale(0.5) rotate(-5deg); opacity: 0; } }
+#slots .body { position: absolute; inset: 0; width: 100%; height: 100%; }
+#slots .marquee { position: absolute; left: 18%; width: 64%; top: 8.2%; height: 9%; display: grid; place-items: center; font: 7.4cqh "Bangers", sans-serif; letter-spacing: 0.06em; color: var(--ink); white-space: nowrap; }
+#slots .reels { position: absolute; left: 15.1%; top: 29.6%; width: 69.8%; height: 30.1%; display: flex; align-items: center; justify-content: space-evenly; }
+#slots .reel { height: 90%; aspect-ratio: 1; overflow: hidden; border-radius: 12%; }
+#slots .strip { display: flex; flex-direction: column; }
+#slots .strip img { width: 100%; aspect-ratio: 1; display: block; }
+#slots .reel.stopped { animation: reel-stop 0.22s; }
+@keyframes reel-stop { 40% { transform: translateY(6%); } }
+#slots .readout { position: absolute; left: 18.5%; width: 63%; top: 66.6%; height: 9.8%; display: grid; place-items: center; font: 5.6cqh "Bangers", sans-serif; letter-spacing: 0.05em; color: var(--yellow); white-space: nowrap; }
+#slots .lever { position: absolute; left: 89.2%; width: 9.5%; top: 13.5%; height: 47.3%; transform-origin: 50% 94%; }
+#slots .lever.pulled { animation: lever 0.55s ease-in-out; }
+@keyframes lever { 45% { transform: scaleY(-0.45); } }
+#slots.won .cab { animation: slots-won 0.5s 3; }
+#slots.won .readout { color: #fff; }
+#slots.lost .cab { animation: shake 0.35s 2; }
+#slots.lost .readout { color: var(--red); }
+@keyframes slots-won { 50% { transform: scale(1.05) rotate(1.5deg); filter: brightness(1.15); } }
+@media (prefers-reduced-motion: reduce) { #slots .cab, #slots .reel, #slots .lever { animation: none !important; } }

@@ -709,9 +709,109 @@ def switch(on):
     return draw
 
 
+# ------------------------------------------------------------------ the sun's slot machine
+# The cabinet, its lever and what is printed on the reels.  The game slides the reel tiles behind the window.
+
+def glyph(pts, t, colour, size=11.0):
+    line(pts, t, size)
+    line(pts, t, size * 0.5, colour)
+
+
+TWO = [(-11, -11), (-3, -19), (8, -15), (8, -5), (-11, 16), (12, 16)]
+THREE = [(-10, -15), (0, -20), (9, -13), (1, -2), (10, 7), (2, 18), (-10, 13)]
+ONE = [(-6, -12), (2, -19), (2, 17)]
+
+
+def digit(pts, t, colour, size=11.0):
+    glyph(pts if pts is ONE else spline(pts, False, 8), t, colour, size)
+
+
+def times(t, colour):
+    glyph([(-7, -7), (7, 7)], t, colour, 8)
+    glyph([(7, -7), (-7, 7)], t, colour, 8)
+
+
+def reel(kind):
+    def draw(t):
+        blob(rrect(-46, -46, 92, 92, 12), "#fffdf2", t, 4)
+        fill(rrect(-41, 26, 82, 15, 7), "#f1e7c9", t)
+        if kind == "double":
+            times(t.at(-22, 6), "#ffab3d")
+            digit(TWO, t.at(12, 0, 1.5), "#ffab3d")
+        elif kind == "triple":
+            times(t.at(-22, 6), "#ff6a9c")
+            digit(THREE, t.at(12, 0, 1.5), "#ff6a9c")
+        elif kind == "half":
+            times(t.at(-28, 8, 0.8), "#5fd98a")
+            digit(ONE, t.at(-8, 0, 1.4), "#5fd98a")
+            digit(ONE, t.at(16, -16, 0.6), "#5fd98a", 9)
+            glyph([(30, -22), (12, 20)], t, "#5fd98a", 7)
+            digit(TWO, t.at(30, 14, 0.6), "#5fd98a", 9)
+        elif kind == "star":
+            fill(star_pts(0, 2, 38), INK, t)
+            fill(star_pts(0, 2, 31), "#ffd447", t)
+            fill(oval(-8, -8, 6, 3.4, 10), "#fffdf2dd", t.at(0, 0, rot=-35))
+        elif kind == "nap":
+            zzz(t.at(0, 4, 1.7))
+        else:  # the sun wins
+            o = t.at(0, 0, 0.72)
+            sky_sun_mad(o)
+            sun_face("snarl")(o)
+    return draw
+
+
+def slots_body(t):
+    fill(oval(0, 166, 190, 12, 30), "#00000033", t)
+    # marquee, with bulbs
+    blob(rrect(-150, -172, 300, 80, 26), "#ffd447", t, 6)
+    fill(rrect(-140, -128, 280, 22, 10), "#ffb83d", t)
+    for i in range(9):
+        disc(-128 + i * 32, -160, 5.5, "#fffdf2" if i % 2 == 0 else "#ff6a9c", t, 2.6, 10)
+    # the cabinet
+    blob(rrect(-196, -110, 392, 272, 28), "#d9503f", t, 6)
+    fill(rrect(-188, 96, 376, 58, 22), "#b93c33", t)
+    fill(oval(-150, -96, 30, 6, 16), "#fffdf2aa", t)
+    fill(oval(-108, -98, 6, 4, 10), "#fffdf2aa", t)
+    # the window
+    blob(rrect(-174, -88, 348, 136, 18), "#ffd447", t, 5)
+    blob(rrect(-162, -76, 324, 112, 12), "#2a2440", t, 4)
+    # where the result is written
+    blob(rrect(-150, 60, 300, 40, 10), "#1b1f40", t, 4)
+    # the tray the winnings fall into
+    blob(rrect(-104, 112, 208, 34, 12), "#c9d2e3", t, 4)
+    fill(rrect(-92, 120, 184, 18, 7), "#1b1f40", t)
+    # where the lever is bolted on
+    blob(rrect(190, 8, 26, 44, 8), "#c9d2e3", t, 4)
+
+
+def slots_lever(t):
+    line([(0, 78), (0, -52)], t, 13)
+    line([(0, 78), (0, -52)], t, 6.5, "#c9d2e3")
+    disc(0, -62, 17, "#ff6a9c", t, 5, 20)
+    fill(oval(-6, -69, 5, 3, 10), "#fffdf2dd", t.at(0, 0, rot=-35))
+
+
+def fly_star(t):
+    fill(star_pts(0, 0, 21), INK, t)
+    fill(star_pts(0, 0, 16), "#ffd447", t)
+
+
+def sun_sulk(t):
+    """Beaten at its own machine."""
+    for sx in (-1, 1):
+        fill(oval(sx * 15, -6, 6, 7, 18), INK, t)
+        blob([(sx * 6, -15), (sx * 25, -15), (sx * 25, -8), (sx * 6, -8)], "#ffc93d", t, 3)
+        fill(oval(sx * 15 + 3, -2, 1.6, 2, 8), "#fffdf2", t)
+    line(quad((-15, 22), (0, 10), (15, 22), 12), t, 4)
+    line([(-9, 27), (9, 27)], t, 2.6)
+
+
 def ui_things():
     out = [(f"btn-{c}-{s}", BUTTON_W, BUTTON_H, 2, button(c, s)) for c in BUTTON for s in STATES]
     out += [("switch-off", 124, 68, 2, switch(False)), ("switch-on", 124, 68, 2, switch(True))]
+    out += [("slots-body", 464, 372, 2, slots_body), ("slots-lever", 44, 176, 2, slots_lever)]
+    out += [(f"reel-{k}", 100, 100, 2, reel(k)) for k in ("double", "lose", "half", "triple", "nap", "star")]
+    out += [("fly-coin", 48, 48, 2, coin("#ffd447")), ("fly-star", 48, 48, 2, fly_star)]
     return out
 
 
@@ -1125,7 +1225,7 @@ def things():
             ("sky-rays-mad", 250, 250, 2, sky_rays_mad), ("sky-sun-mad", 116, 116, 2, sky_sun_mad),
             ("sun-sweet", 84, 84, 2, sun_face("sweet")), ("sun-shut", 84, 84, 2, sun_face("shut")),
             ("sun-smirk", 84, 84, 2, sun_face("smirk")), ("sun-snarl", 84, 84, 2, sun_face("snarl")),
-            ("sun-laugh", 84, 96, 2, sun_face("laugh")),
+            ("sun-laugh", 84, 96, 2, sun_face("laugh")), ("sun-sulk", 84, 84, 2, sun_sulk),
             ("sky-cloud-0", 220, 110, 2, sky_cloud(0)), ("sky-cloud-1", 170, 90, 2, sky_cloud(1)),
             ("sky-hill-0", 510, 150, 1, sky_hill("#9bdc8c", "#84cd7c", "#5aa868")),
             ("sky-hill-1", 510, 150, 1, sky_hill("#6cc56f", "#58b463", "#3b8f52")), ("sky-suds", 300, 76, 2, sky_suds),
